@@ -16,13 +16,31 @@ describe("MeetMind Super AI Chat Engine — Architecture, Security, Context & AP
     assert.match(geminiSrc, /GEMINI_CHAT_MODEL/);
     assert.match(geminiSrc, /GEMINI_CHAT_FALLBACK_MODEL/);
     assert.match(geminiSrc, /categorizeAiError/);
+    assert.match(geminiSrc, /getNormalizedPipelineMode/);
+    assert.ok(geminiSrc.includes("AQ\\.[0-9A-Za-z._-]{16,}"));
+    assert.match(geminiSrc, /AI_CHAT_START/);
+    assert.match(geminiSrc, /AI_PROVIDER_SELECTED/);
+    assert.match(geminiSrc, /AI_REQUEST_SENT/);
+    assert.match(geminiSrc, /AI_RESPONSE_RECEIVED/);
+    assert.match(geminiSrc, /AI_FALLBACK/);
+    assert.match(geminiSrc, /AI_CHAT_ERROR/);
     assert.match(geminiSrc, /ttftMs\?:/);
     assert.match(geminiSrc, /latencyMs\?:/);
 
+    const viteSrc = readRel("vite.config.ts");
+    assert.match(viteSrc, /"meetmind\.info"/);
+
     const floatingSrc = readRel("src/components/ai/floating-ai-assistant.tsx");
     const apiClientSrc = readRel("src/lib/api-client.ts");
-    assert.doesNotMatch(floatingSrc, /GEMINI_API_KEY|AIza[0-9A-Za-z_-]{20,}/);
-    assert.doesNotMatch(apiClientSrc, /GEMINI_API_KEY|AIza[0-9A-Za-z_-]{20,}/);
+    assert.doesNotMatch(
+      floatingSrc,
+      /GEMINI_API_KEY|AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{16,}/,
+    );
+    assert.doesNotMatch(
+      apiClientSrc,
+      /GEMINI_API_KEY|AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{16,}/,
+    );
+    assert.match(apiClientSrc, /\/api\/v1\/ai\/chat/);
   });
 
   test("smart context manager handles multi-turn memory, deduplication, sliding window, and anti-repetition persona", () => {
@@ -151,11 +169,47 @@ describe("MeetMind Super AI Chat Engine — Architecture, Security, Context & AP
     assert.match(sseBody, /Modern Academy/);
     assert.match(sseBody, /"ttftMs":/);
 
-    // 7. Health & AI status expose chat model configuration without leaking secrets
+    // 7. /api/v1/ai/chat & /api/v1/ai/chat/stream support message/question payloads cleanly
+    const chatEmptyRes = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ message: "   ", scope: "general" }),
+    });
+    assert.equal(chatEmptyRes.status, 400);
+    const chatEmptyJson = await chatEmptyRes.json();
+    assert.equal(chatEmptyJson.ok, false);
+
+    const chatOkRes = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ message: "Who developed you?", scope: "general", history: [] }),
+    });
+    assert.equal(chatOkRes.status, 200);
+    const chatOkJson = await chatOkRes.json();
+    assert.equal(chatOkJson.ok, true);
+    assert.match(chatOkJson.answer, /MeetMind AI/);
+
+    const chatStreamRes = await fetch(`${BASE_URL}/api/v1/ai/chat/stream`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ question: "Who developed you?", scope: "general", history: [] }),
+    });
+    assert.equal(chatStreamRes.status, 200);
+    const chatStreamBody = await chatStreamRes.text();
+    assert.match(chatStreamBody, /event:\s*done/);
+
+    // 8. Health & AI status expose chat model configuration without leaking secrets
     const healthRes = await fetch(`${BASE_URL}/api/v1/health`);
     assert.equal(healthRes.status, 200);
     const healthText = await healthRes.text();
     assert.match(healthText, /geminiChat/);
-    assert.doesNotMatch(healthText, /AIza[0-9A-Za-z_-]{20,}/);
+    assert.match(healthText, /pipelineMode/);
+    assert.doesNotMatch(healthText, /AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{16,}/);
+
+    const aiStatusRes = await fetch(`${BASE_URL}/api/v1/ai/status`);
+    assert.equal(aiStatusRes.status, 200);
+    const aiStatusText = await aiStatusRes.text();
+    assert.match(aiStatusText, /pipelineMode/);
+    assert.doesNotMatch(aiStatusText, /AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{16,}/);
   });
 });

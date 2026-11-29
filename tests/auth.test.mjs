@@ -69,6 +69,8 @@ describe("MeetMind AI — Production Host, Auth, Autofill, Remember Me & Securit
   it("allows meetmind-atlas.ai.studio, project-graduation.ai.studio, vercel.app, and localhost while blocking untrusted hosts", async () => {
     const targetPort = new URL(BASE_URL).port || "3000";
     for (const host of [
+      "meetmind.info",
+      "www.meetmind.info",
       "meetmind-atlas.ai.studio",
       "project-graduation.ai.studio",
       "meetmind-atlas.vercel.app",

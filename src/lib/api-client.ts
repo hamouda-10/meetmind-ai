@@ -1703,17 +1703,26 @@ class ApiClient {
   }
 
   // AI & Q&A
+  async chat(
+    question: string,
+    resourceId?: string,
+    history?: Array<{ role: "user" | "model"; text: string }>,
+    scope?: "general" | "all-recordings" | "recording",
+  ): Promise<GroundedAnswer> {
+    return this.request<GroundedAnswer>("/api/v1/ai/chat", {
+      method: "POST",
+      body: JSON.stringify({ question, resourceId, scope, history }),
+      timeoutMs: 90000,
+    });
+  }
+
   async askQuestion(
     question: string,
     resourceId?: string,
     history?: Array<{ role: "user" | "model"; text: string }>,
     scope?: "general" | "all-recordings" | "recording",
   ): Promise<GroundedAnswer> {
-    return this.request<GroundedAnswer>("/api/v1/ai/ask", {
-      method: "POST",
-      body: JSON.stringify({ question, resourceId, scope, history }),
-      timeoutMs: 120000,
-    });
+    return this.chat(question, resourceId, history, scope);
   }
 
   async askQuestionStream(
@@ -1735,7 +1744,7 @@ class ApiClient {
     },
     signal?: AbortSignal,
   ): Promise<GroundedAnswer & { aborted?: boolean }> {
-    const resolvedUrl = resolveApiEndpoint("/api/v1/ai/ask/stream");
+    const resolvedUrl = resolveApiEndpoint("/api/v1/ai/chat/stream");
     const fetchStream = () =>
       fetch(resolvedUrl, {
         method: "POST",

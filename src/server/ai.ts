@@ -13,10 +13,12 @@ import {
   categorizeAiError,
   executeWithRetryAndFallback,
   getGeminiConfig,
+  getNormalizedPipelineMode,
   GeminiPipelineError,
   isRetryableGeminiError,
   isBillingExhaustionError,
   extractHttpStatus,
+  logAiChatLifecycle,
   logGeminiStructured,
   extractGeminiTranscriptText,
   getGeminiClient,
@@ -55,6 +57,7 @@ import {
   generateLocalLlmText,
   generateLocalLlmTextStream,
   getLocalLlmModelId,
+  isLocalLlmAvailable,
 } from "./local-llm";
 
 const execFileAsync = promisify(execFile);
@@ -2777,13 +2780,32 @@ export async function askMeetMindAI({
   );
 }
 
+export class AiChatServiceError extends Error {
+  status?: number;
+  category: string;
+  code: string;
+  retryable: boolean;
+
+  constructor(
+    message: string,
+    options: { status?: number; category: string; code: string; retryable: boolean },
+  ) {
+    super(message);
+    this.name = "AiChatServiceError";
+    this.status = options.status;
+    this.category = options.category;
+    this.code = options.code;
+    this.retryable = options.retryable;
+  }
+}
+
 /**
  * Production MeetMind Super AI Chat Engine (streaming + non-streaming unified):
  * - Structured multi-turn context management (System + User Profile/Facts + Earlier Summary + Recent Native Turns + Optional Scoped Recording RAG)
  * - Strict 4-mode scope isolation (general / all-recordings / specific meeting / specific lecture)
  * - Natural MeetMind AI persona with anti-repetition & ChatGPT clarification
  * - Tier 1: Cloud Gemini (`GEMINI_CHAT_MODEL` -> `GEMINI_CHAT_FALLBACK_MODEL`) with retry, exponential backoff & native multi-turn streaming
- * - Tier 2: Embedded Local Gemma 3 1B ONNX (`TextStreamer`) with native multi-turn messages & adaptive token budget
+ * - Tier 2: Embedded Local Gemma 3 1B ONNX (`TextStreamer`) ONLY when available locally (100% bypassed on Vercel Serverless)
  * - Tier 3: Grounded recording analytical fallback ONLY for recording/workspace queries (never fake general AI answers)
  * - Full TTFT + total latency structured telemetry logging (zero secrets logged)
  */
@@ -3139,10 +3161,38 @@ export async function askMeetMindAIStream(
     appLanguage,
   });
 
+  const requestId = `chat_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
+  const localLlmReady = isLocalLlmAvailable();
+
+  logAiChatLifecycle("AI_CHAT_START", {
+    requestId,
+    scope: effectiveScope,
+    hasResourceId: Boolean(resourceId),
+    historyTurns: ctx.recentTurns.length,
+    appLanguage: appLanguage || "auto",
+    pipelineMode: getNormalizedPipelineMode(),
+    vercelRuntime: Boolean(process.env.VERCEL),
+  });
+
+  let cloudErrorDetails: {
+    status?: number;
+    category: string;
+    retryable: boolean;
+    reason: string;
+  } | null = null;
+
   // Tier 1: Cloud Gemini Native Multi-Turn Streaming with Retry + Exponential Backoff + Fallback Model
   const ai = getGeminiClient();
   if (ai && !signal?.aborted) {
     const config = getGeminiConfig();
+    logAiChatLifecycle("AI_PROVIDER_SELECTED", {
+      requestId,
+      provider: "gemini-cloud",
+      primaryModel: config.chatModel,
+      fallbackModel: config.fallbackChatModel,
+      localOnnxEnabled: localLlmReady,
+    });
+
     const cloudSystemParts = [ctx.systemInstructionCloud];
     if (ctx.userProfileBlock) cloudSystemParts.push(ctx.userProfileBlock);
     if (ctx.earlierSummaryBlock) cloudSystemParts.push(ctx.earlierSummaryBlock);
@@ -3164,14 +3214,14 @@ export async function askMeetMindAIStream(
     });
 
     try {
-      const { result: streamResult, modelUsed: activeCloudModel } =
+      const { result: openedStream, modelUsed: activeCloudModel } =
         await executeWithRetryAndFallback(
           "askMeetMindAIStream",
-          async (model) => {
+          async (model, client) => {
             if (signal?.aborted) {
               throw new Error("Aborted by client");
             }
-            return ai.models.generateContentStream({
+            const rawStream = await client.models.generateContentStream({
               model,
               contents: cloudContents,
               config: {
@@ -3179,12 +3229,36 @@ export async function askMeetMindAIStream(
                 thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
               },
             });
+            const iterator = rawStream[Symbol.asyncIterator]();
+            let initialText = "";
+            while (!initialText) {
+              if (signal?.aborted) {
+                throw new Error("Aborted by client");
+              }
+              const step = await iterator.next();
+              if (step.done) break;
+              const delta = step.value?.text || "";
+              if (delta) {
+                initialText = delta;
+              }
+            }
+            if (!initialText) {
+              throw new Error(`Empty response stream from model ${model}`);
+            }
+            return {
+              initialText,
+              iterator,
+              firstTokenTimestamp: Date.now(),
+            };
           },
           {
             primaryModel: config.chatModel,
             fallbackModel: config.fallbackChatModel,
-            maxRetries: 2,
-            timeoutMs: 45_000,
+            maxRetries: 1,
+            baseDelayMs: 500,
+            maxDelayMs: 2000,
+            timeoutMs: 25_000,
+            requestId,
           },
         );
 
@@ -3196,13 +3270,16 @@ export async function askMeetMindAIStream(
         evidenceFound: ragCitations.length > 0 || !targetItem,
       });
 
-      let fullReply = "";
-      let firstTokenAt: number | null = null;
-      for await (const chunk of streamResult) {
-        if (signal?.aborted) break;
-        const delta = chunk.text || "";
+      let fullReply = openedStream.initialText;
+      const firstTokenAt: number | null = openedStream.firstTokenTimestamp;
+      if (!signal?.aborted) {
+        callbacks.onToken(openedStream.initialText);
+      }
+      while (!signal?.aborted) {
+        const nextStep = await openedStream.iterator.next();
+        if (nextStep.done) break;
+        const delta = nextStep.value?.text || "";
         if (delta) {
-          if (firstTokenAt === null) firstTokenAt = Date.now();
           fullReply += delta;
           callbacks.onToken(delta);
         }
@@ -3213,6 +3290,15 @@ export async function askMeetMindAIStream(
         const ttftMs = Math.max(1, (firstTokenAt ?? nowMs) - requestStartMs);
         const totalMs = Math.max(ttftMs, nowMs - requestStartMs);
         const notMentioned = Boolean(targetItem) && NOT_MENTIONED_RX.test(fullReply);
+
+        logAiChatLifecycle("AI_RESPONSE_RECEIVED", {
+          requestId,
+          provider: "gemini-cloud",
+          model: activeCloudModel,
+          ttftMs,
+          latencyMs: totalMs,
+          answerChars: fullReply.trim().length,
+        });
 
         logGeminiStructured({
           level: "info",
@@ -3237,21 +3323,48 @@ export async function askMeetMindAIStream(
       }
     } catch (err) {
       suspendGeminiIfUnavailableError(err);
+      const errStatus = extractHttpStatus(err);
+      const errCategory = categorizeAiError(err);
+      const errReason = err instanceof Error ? err.message : String(err);
+      cloudErrorDetails = {
+        status: errStatus,
+        category: errCategory,
+        retryable: isRetryableGeminiError(err),
+        reason: errReason,
+      };
+      if (localLlmReady) {
+        logAiChatLifecycle("AI_FALLBACK", {
+          requestId,
+          fromProvider: "gemini-cloud",
+          toProvider: "local-onnx",
+          status: errStatus,
+          category: errCategory,
+          reason: errReason,
+        });
+      }
       logGeminiStructured({
         level: "warn",
         event: "gemini_stream_fallback_local",
         operation: "askMeetMindAIStream",
         model: config.chatModel,
-        status: extractHttpStatus(err),
-        errorCategory: categorizeAiError(err),
+        status: errStatus,
+        errorCategory: errCategory,
         latencyMs: Date.now() - requestStartMs,
-        finalFailureReason: err instanceof Error ? err.message : String(err),
+        finalFailureReason: errReason,
       });
     }
+  } else if (!ai) {
+    cloudErrorDetails = {
+      status: 503,
+      category: "auth_error",
+      retryable: false,
+      reason: "GEMINI_API_KEY is not configured.",
+    };
   }
 
   // Tier 2: Embedded Local Gemma 3 1B ONNX Native Multi-Turn TextStreamer
-  if (!signal?.aborted) {
+  // Strictly skipped on Vercel Serverless (`localLlmReady === false`) so Cloud Gemini never waits on ONNX
+  if (!signal?.aborted && localLlmReady) {
     const localSystemParts = [ctx.systemInstructionLocal];
     if (ctx.userProfileBlock) localSystemParts.push(ctx.userProfileBlock);
     if (ctx.earlierSummaryBlock) localSystemParts.push(ctx.earlierSummaryBlock);
@@ -3264,6 +3377,12 @@ export async function askMeetMindAIStream(
     let streamedLocalTokens = false;
     let streamedLocalBuffer = "";
     let firstTokenAt: number | null = null;
+
+    logAiChatLifecycle("AI_PROVIDER_SELECTED", {
+      requestId,
+      provider: "local-onnx",
+      primaryModel: localModelId,
+    });
 
     callbacks.onMeta?.({
       engine: "local-llm",
@@ -3295,6 +3414,15 @@ export async function askMeetMindAIStream(
       const ttftMs = Math.max(1, (firstTokenAt ?? nowMs) - requestStartMs);
       const totalMs = Math.max(ttftMs, nowMs - requestStartMs);
       const notMentioned = Boolean(targetItem) && NOT_MENTIONED_RX.test(finalAnswer);
+
+      logAiChatLifecycle("AI_RESPONSE_RECEIVED", {
+        requestId,
+        provider: "local-onnx",
+        model: localModelId,
+        ttftMs,
+        latencyMs: totalMs,
+        answerChars: finalAnswer.length,
+      });
 
       logGeminiStructured({
         level: "info",
@@ -3365,19 +3493,50 @@ export async function askMeetMindAIStream(
     return { result: done };
   }
 
-  // NO FAKE AI: If every real AI model failed on a general question, fail cleanly with a retryable error
+  // NO FAKE AI: If every real AI model failed on a general question, log real cause & fail cleanly
+  const finalCategory = cloudErrorDetails?.category || "unavailable";
+  const finalStatus = cloudErrorDetails?.status || 503;
+  const finalRetryable = cloudErrorDetails ? cloudErrorDetails.retryable : true;
+  const finalCode =
+    finalCategory === "billing_exhausted"
+      ? "AI_BILLING_EXHAUSTED"
+      : finalCategory === "auth_error"
+        ? "AI_AUTH_ERROR"
+        : finalCategory === "rate_limited"
+          ? "AI_RATE_LIMITED"
+          : "AI_SERVICE_UNAVAILABLE";
+
+  logAiChatLifecycle("AI_CHAT_ERROR", {
+    requestId,
+    status: finalStatus,
+    category: finalCategory,
+    code: finalCode,
+    retryable: finalRetryable,
+    latencyMs: Date.now() - requestStartMs,
+    reason: cloudErrorDetails?.reason || "All AI chat providers unavailable.",
+  });
+
   logGeminiStructured({
     level: "error",
     event: "chat_all_engines_unavailable",
     operation: "askMeetMindAIStream",
     model: "none",
-    errorCategory: "unavailable",
+    status: finalStatus,
+    errorCategory: finalCategory,
     latencyMs: Date.now() - requestStartMs,
+    finalFailureReason: cloudErrorDetails?.reason,
   });
-  throw new Error(
+
+  throw new AiChatServiceError(
     questionIsAr
       ? "تعذر الوصول إلى الذكاء الاصطناعي حاليًا. حاول مرة أخرى بعد لحظات."
       : "Unable to reach the AI right now. Please try again in a moment.",
+    {
+      status: finalStatus,
+      category: finalCategory,
+      code: finalCode,
+      retryable: finalRetryable,
+    },
   );
 }
 

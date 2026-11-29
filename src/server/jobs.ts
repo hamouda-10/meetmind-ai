@@ -43,6 +43,7 @@ import {
 import {
   extractGeminiTranscriptText,
   getGeminiClient,
+  getNormalizedPipelineMode,
   extractHttpStatus,
   isBillingExhaustionError,
   isRetryableGeminiError,
@@ -1533,7 +1534,7 @@ export async function processRecordingJob(
     // Respects active ASR provider tier (never serves low-accuracy local cache when AssemblyAI/n8n is configured)
     // and bypasses cache cleanly when the user explicitly requests Re-transcribe.
     const n8nConfig = getN8nConfig();
-    const pipelineModePref = (process.env.PIPELINE_MODE || "auto").trim().toLowerCase();
+    const pipelineModePref = getNormalizedPipelineMode();
     const preferDirectOverN8n =
       pipelineModePref === "direct" || (pipelineModePref !== "n8n" && isAssemblyAiConfigured());
     const shouldUseN8nPrimary = n8nConfig.configured && !preferDirectOverN8n;

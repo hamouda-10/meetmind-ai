@@ -31,6 +31,9 @@ const allowedPreviewHosts = Array.from(
   new Set([
     "localhost",
     "127.0.0.1",
+    "meetmind.info",
+    "www.meetmind.info",
+    ".meetmind.info",
     "meetmind-atlas.ai.studio",
     "project-graduation.ai.studio",
     ".ai.studio",

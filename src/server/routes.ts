@@ -11,6 +11,7 @@ import {
 } from "./db";
 import {
   answerGroundedQuestion,
+  AiChatServiceError,
   extractHighlightsFromSegments,
   extractKeywordsWithFrequency,
   generateAnalysisFromTranscript,
@@ -37,6 +38,8 @@ import {
 import {
   isGeminiConfigured,
   getGeminiConfig,
+  getGeminiHealthState,
+  getNormalizedPipelineMode,
   extractHttpStatus,
   isRetryableGeminiError,
 } from "./gemini";
@@ -564,20 +567,33 @@ export async function handleApiRequest(req: Request): Promise<Response | null> {
       const asr = getAsrEngineStatus();
       const llm = getLocalLlmStatus();
       const geminiCfg = getGeminiConfig();
+      const geminiHealth = getGeminiHealthState();
       const n8nCfg = getN8nConfig();
       const persistence = db.getPersistenceStatus();
+      const isVercel = Boolean(process.env.VERCEL);
+      const aiConfigured =
+        geminiHealth.configured ||
+        n8nCfg.usableInCurrentEnv ||
+        isAssemblyAiConfigured() ||
+        (!isVercel && llm.cachedOnDisk);
+
       return Response.json({
         status: "healthy",
         service: "meetmind-api",
         timestamp: new Date().toISOString(),
-        aiConfigured: true,
+        aiConfigured,
         aiEngine: n8nCfg.usableInCurrentEnv
           ? "n8n+assemblyai+gemini"
           : isAssemblyAiConfigured()
-            ? "assemblyai+gemini+local-onnx"
-            : isGeminiConfigured()
-              ? "gemini+local-onnx"
+            ? isVercel
+              ? "assemblyai+gemini-cloud"
+              : "assemblyai+gemini+local-onnx"
+            : geminiHealth.configured
+              ? isVercel
+                ? "gemini-cloud"
+                : "gemini+local-onnx"
               : "local-onnx",
+        pipelineMode: getNormalizedPipelineMode(),
         n8n: {
           configured: n8nCfg.configured,
           mode: !n8nCfg.configured ? "unconfigured" : n8nCfg.isLocalhost ? "local" : "remote",
@@ -608,27 +624,35 @@ export async function handleApiRequest(req: Request): Promise<Response | null> {
     if (pathname === "/api/v1/ai/status" && method === "GET") {
       const asr = getAsrEngineStatus();
       const llm = getLocalLlmStatus();
-      const cloudGemini = isGeminiConfigured();
+      const geminiHealth = getGeminiHealthState();
+      const cloudGemini = geminiHealth.configured;
       const geminiCfg = getGeminiConfig();
       const n8nCfg = getN8nConfig();
       const warming = asr.state === "loading" || llm.state === "loading";
-      const hasError = asr.state === "error" || llm.state === "error";
+      const hasError =
+        (!cloudGemini && (asr.state === "error" || llm.state === "error")) ||
+        (cloudGemini && !geminiHealth.healthy && !llm.cachedOnDisk);
       const ready =
         !warming &&
         !hasError &&
-        (n8nCfg.usableInCurrentEnv ||
-          isAssemblyAiConfigured() ||
-          asr.state === "ready" ||
-          asr.cachedOnDisk) &&
-        (n8nCfg.usableInCurrentEnv || llm.state === "ready" || llm.cachedOnDisk || cloudGemini);
+        ((cloudGemini && geminiHealth.healthy) ||
+          n8nCfg.usableInCurrentEnv ||
+          ((isAssemblyAiConfigured() || asr.state === "ready" || asr.cachedOnDisk) &&
+            (llm.state === "ready" || llm.cachedOnDisk)));
 
       return Response.json(
         {
           ready,
           warming,
+          aiProvider: cloudGemini ? "gemini-cloud" : "local-onnx",
+          pipelineMode: getNormalizedPipelineMode(),
           asr,
           llm,
           cloudGemini,
+          cloudGeminiHealthy: geminiHealth.healthy,
+          ...(geminiHealth.lastErrorCategory
+            ? { cloudGeminiErrorCategory: geminiHealth.lastErrorCategory }
+            : {}),
           assemblyAiConfigured: isAssemblyAiConfigured(),
           n8n: {
             configured: n8nCfg.configured,
@@ -5290,20 +5314,33 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
       }
     }
 
-    if (pathname === "/api/v1/ai/ask/stream" && method === "POST") {
+    if (
+      (pathname === "/api/v1/ai/ask/stream" || pathname === "/api/v1/ai/chat/stream") &&
+      method === "POST"
+    ) {
       const rl = checkRateLimit(`ai_chat:${currentUser.id}`, 45, 60_000);
       if (!rl.allowed) {
         return Response.json(
-          { error: "Too many AI chat requests. Please wait a moment and try again." },
+          {
+            ok: false,
+            error: "Too many AI chat requests. Please wait a moment and try again.",
+            code: "RATE_LIMITED",
+            retryable: true,
+          },
           { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
         );
       }
 
       const body = await req.json().catch(() => ({}));
-      const { question, resourceId, recordingId, scope, history } = body;
-      if (!question || typeof question !== "string" || !question.trim()) {
-        return Response.json({ error: "Question is required" }, { status: 400 });
+      const rawQuestion = body.question ?? body.message ?? body.prompt;
+      const { resourceId, recordingId, scope, history } = body;
+      if (!rawQuestion || typeof rawQuestion !== "string" || !rawQuestion.trim()) {
+        return Response.json(
+          { ok: false, error: "Question is required", code: "VALIDATION_ERROR", retryable: false },
+          { status: 400 },
+        );
       }
+      const question = rawQuestion.trim();
 
       const targetId = (resourceId || recordingId || "").trim() || undefined;
       const chatScope: "general" | "all-recordings" | "recording" = targetId
@@ -5315,7 +5352,12 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
         const resCheck = findAuthorizedResource(targetId, currentUser, currentIsAdmin);
         if (resCheck.item && !resCheck.authorized) {
           return Response.json(
-            { error: "You do not have permission to query this recording." },
+            {
+              ok: false,
+              error: "You do not have permission to query this recording.",
+              code: "FORBIDDEN",
+              retryable: false,
+            },
             { status: 403 },
           );
         }
@@ -5346,7 +5388,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
           try {
             const outcome = await askMeetMindAIStream(
               {
-                question: question.trim(),
+                question,
                 resourceId: targetId,
                 scope: chatScope,
                 history: Array.isArray(history) ? history : undefined,
@@ -5362,15 +5404,25 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
               abortCtrl.signal,
             );
             if (outcome.forbidden) {
-              sendEvent("error", { error: "Forbidden: access denied to this recording." });
+              sendEvent("error", {
+                ok: false,
+                error: "Forbidden: access denied to this recording.",
+                code: "FORBIDDEN",
+                retryable: false,
+              });
             }
           } catch (err) {
-            console.warn("[AI Ask Stream Error]:", err instanceof Error ? err.message : "unknown");
+            const chatErr = err instanceof AiChatServiceError ? err : null;
             sendEvent("error", {
-              error: isArPrompt
-                ? "تعذر الوصول إلى الذكاء الاصطناعي حاليًا. حاول مرة أخرى بعد لحظات."
-                : "Unable to reach the AI right now. Please try again in a moment.",
-              retryable: true,
+              ok: false,
+              error:
+                chatErr?.message ||
+                (isArPrompt
+                  ? "تعذر الوصول إلى الذكاء الاصطناعي حاليًا. حاول مرة أخرى بعد لحظات."
+                  : "Unable to reach the AI right now. Please try again in a moment."),
+              code: chatErr?.code || "AI_SERVICE_UNAVAILABLE",
+              category: chatErr?.category || "unavailable",
+              retryable: chatErr ? chatErr.retryable : true,
             });
           } finally {
             try {
@@ -5396,20 +5448,30 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
       });
     }
 
-    if (pathname === "/api/v1/ai/ask" && method === "POST") {
+    if ((pathname === "/api/v1/ai/ask" || pathname === "/api/v1/ai/chat") && method === "POST") {
       const rl = checkRateLimit(`ai_chat:${currentUser.id}`, 45, 60_000);
       if (!rl.allowed) {
         return Response.json(
-          { error: "Too many AI chat requests. Please wait a moment and try again." },
+          {
+            ok: false,
+            error: "Too many AI chat requests. Please wait a moment and try again.",
+            code: "RATE_LIMITED",
+            retryable: true,
+          },
           { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
         );
       }
       const body = await req.json().catch(() => ({}));
-      const { question, resourceId, recordingId, scope, history } = body;
+      const rawQuestion = body.question ?? body.message ?? body.prompt;
+      const { resourceId, recordingId, scope, history } = body;
 
-      if (!question || typeof question !== "string" || !question.trim()) {
-        return Response.json({ error: "Question is required" }, { status: 400 });
+      if (!rawQuestion || typeof rawQuestion !== "string" || !rawQuestion.trim()) {
+        return Response.json(
+          { ok: false, error: "Question is required", code: "VALIDATION_ERROR", retryable: false },
+          { status: 400 },
+        );
       }
+      const question = rawQuestion.trim();
 
       const rawAppLang = req.headers.get("x-app-language") || body.appLanguage;
       const appLanguage: "en" | "ar" | undefined =
@@ -5423,7 +5485,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
 
       try {
         const result = await askMeetMindAI({
-          question: question.trim(),
+          question,
           resourceId: targetId,
           scope: chatScope,
           history: Array.isArray(history) ? history : undefined,
@@ -5434,37 +5496,59 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
 
         if (result.forbidden) {
           return Response.json(
-            { error: "You do not have permission to query this recording." },
+            {
+              ok: false,
+              error: "You do not have permission to query this recording.",
+              code: "FORBIDDEN",
+              retryable: false,
+            },
             { status: 403 },
           );
         }
 
-        return Response.json(result);
+        return Response.json({
+          ok: true,
+          provider: result.telemetry?.engine || "gemini",
+          model: result.telemetry?.model,
+          ...result,
+        });
       } catch (err) {
-        console.warn("[AI Ask Error]:", err instanceof Error ? err.message : err);
         if (targetId) {
           const resCheck = findAuthorizedResource(String(targetId), currentUser, currentIsAdmin);
           if (resCheck.item && !resCheck.authorized) {
             return Response.json(
-              { error: "You do not have permission to query this recording." },
+              {
+                ok: false,
+                error: "You do not have permission to query this recording.",
+                code: "FORBIDDEN",
+                retryable: false,
+              },
               { status: 403 },
             );
           }
           if (resCheck.item && resCheck.item.segments?.length) {
-            return Response.json(
-              answerGroundedQuestion(question.trim(), resCheck.item.segments, resCheck.item.title),
+            const grounded = answerGroundedQuestion(
+              question,
+              resCheck.item.segments,
+              resCheck.item.title,
             );
+            return Response.json({ ok: true, provider: "analytical", ...grounded });
           }
         }
+        const chatErr = err instanceof AiChatServiceError ? err : null;
         return Response.json(
           {
+            ok: false,
             error:
-              appLanguage === "ar" || /[\u0600-\u06FF]/.test(question)
+              chatErr?.message ||
+              (appLanguage === "ar" || /[\u0600-\u06FF]/.test(question)
                 ? "تعذر الوصول إلى الذكاء الاصطناعي حاليًا. حاول مرة أخرى بعد لحظات."
-                : "Unable to reach the AI right now. Please try again in a moment.",
-            retryable: true,
+                : "Unable to reach the AI right now. Please try again in a moment."),
+            code: chatErr?.code || "AI_SERVICE_UNAVAILABLE",
+            category: chatErr?.category || "unavailable",
+            retryable: chatErr ? chatErr.retryable : true,
           },
-          { status: 503 },
+          { status: chatErr?.status === 429 ? 429 : 503 },
         );
       }
     }
@@ -6533,7 +6617,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
 
       return Response.json({
         config: {
-          pipelineMode: (process.env.PIPELINE_MODE || "auto").trim().toLowerCase(),
+          pipelineMode: getNormalizedPipelineMode(),
           assemblyAiConfigured: isAssemblyAiConfigured(),
           assemblyAiSpeechModel: getConfiguredAssemblyAiSpeechModels().join(","),
           assemblyAiWebhookActive: Boolean(resolveAssemblyAiWebhookUrl()),

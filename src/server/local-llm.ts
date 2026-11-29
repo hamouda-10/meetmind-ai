@@ -153,6 +153,10 @@ function isLocalLlmDisabled(): boolean {
   return false;
 }
 
+export function isLocalLlmAvailable(): boolean {
+  return !isLocalLlmDisabled();
+}
+
 export function getLocalLlmStatus(): LocalLlmStatus {
   const model = getLocalLlmModelId();
   return {

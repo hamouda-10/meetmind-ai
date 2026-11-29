@@ -42,11 +42,27 @@ function loadRuntimeSecrets(): RuntimeSecretsFileSchema {
 }
 
 export function getProviderSecret(key: SupportedProviderSecretKey): string {
+  const runtime = loadRuntimeSecrets();
+  const runtimeVal = typeof runtime[key] === "string" ? runtime[key]!.trim() : "";
+  if (runtimeVal) return runtimeVal;
   const fromEnv = (process.env[key] || "").trim();
   if (fromEnv) return fromEnv;
+  return "";
+}
+
+export function getProviderSecretCandidates(key: SupportedProviderSecretKey): string[] {
   const runtime = loadRuntimeSecrets();
-  const val = runtime[key];
-  return typeof val === "string" ? val.trim() : "";
+  const rawValues: string[] = [];
+  const runtimeVal = typeof runtime[key] === "string" ? runtime[key]!.trim() : "";
+  if (runtimeVal) rawValues.push(runtimeVal);
+  const fromEnv = (process.env[key] || "").trim();
+  if (fromEnv) {
+    for (const part of fromEnv.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) rawValues.push(trimmed);
+    }
+  }
+  return Array.from(new Set(rawValues));
 }
 
 export function updateProviderSecrets(
@@ -102,17 +118,17 @@ export function getProviderSecretsPublicStatus(): Record<
   for (const k of keys) {
     const envVal = (process.env[k] || "").trim();
     const runVal = typeof runtime[k] === "string" ? runtime[k]!.trim() : "";
-    if (envVal) {
-      out[k] = {
-        configured: true,
-        source: "env",
-        hint: k === "N8N_WEBHOOK_URL" ? envVal.replace(/\/[^/]*$/, "/•••") : maskSecretHint(envVal),
-      };
-    } else if (runVal) {
+    if (runVal) {
       out[k] = {
         configured: true,
         source: "runtime",
         hint: k === "N8N_WEBHOOK_URL" ? runVal.replace(/\/[^/]*$/, "/•••") : maskSecretHint(runVal),
+      };
+    } else if (envVal) {
+      out[k] = {
+        configured: true,
+        source: "env",
+        hint: k === "N8N_WEBHOOK_URL" ? envVal.replace(/\/[^/]*$/, "/•••") : maskSecretHint(envVal),
       };
     } else {
       out[k] = { configured: false, source: "none", hint: "" };
