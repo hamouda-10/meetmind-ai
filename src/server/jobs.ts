@@ -2958,6 +2958,14 @@ export async function processRecordingJob(
       failureTimestamp: new Date().toISOString(),
       errorMessage: errMessage,
     });
+    logObservabilityEvent("error", "JOB_FAILED", {
+      correlationId,
+      jobId,
+      recordingId: resourceId,
+      resourceType,
+      category,
+      error: errMessage.slice(0, 280),
+    });
 
     if (resourceType === "meeting") {
       db.update("meetings", (meetings) =>

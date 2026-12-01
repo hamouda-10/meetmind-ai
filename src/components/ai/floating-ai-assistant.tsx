@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
@@ -79,7 +79,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   return nodes;
 }
 
-function AssistantMarkdown({ text }: { text: string }) {
+const AssistantMarkdown = memo(function AssistantMarkdown({ text }: { text: string }) {
   const segments = (text || "").split(/(```[\s\S]*?```)/g);
   const blocks: ReactNode[] = [];
   let blockKey = 0;
@@ -269,7 +269,7 @@ function AssistantMarkdown({ text }: { text: string }) {
   }
 
   return <div className="space-y-1.5">{blocks}</div>;
-}
+});
 
 interface LaserEvent {
   id: number;
@@ -1507,9 +1507,16 @@ export function FloatingAIAssistant() {
               }}
               className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[380px]"
             >
-              {messages.map((m, idx) => (
+              {messages.length > 40 && (
+                <div className="text-center text-[11px] text-muted-foreground pb-1">
+                  {isArabic
+                    ? `عرض أحدث 40 رسالة من أصل ${messages.length}`
+                    : `Showing latest 40 of ${messages.length} messages`}
+                </div>
+              )}
+              {(messages.length > 40 ? messages.slice(-40) : messages).map((m, idx) => (
                 <div
-                  key={idx}
+                  key={messages.length > 40 ? messages.length - 40 + idx : idx}
                   className={`group relative rounded-xl p-3 text-xs leading-relaxed transition-all ${
                     m.role === "user"
                       ? "bg-primary text-primary-foreground ml-6 shadow-sm"
@@ -1632,7 +1639,7 @@ export function FloatingAIAssistant() {
               ))}
             </div>
 
-            {/* Input Bar (Enter sends, Shift+Enter inserts newline) */}
+            {/* Input Bar (Enter sends, Shift+Enter inserts newline — stays interactive while streaming) */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1654,16 +1661,15 @@ export function FloatingAIAssistant() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
-                      void handleSend();
+                      if (!isLoading) void handleSend();
                     }
                   }}
                   placeholder={
                     isArabic
-                      ? "اسأل أي سؤال علمي أو تقني أو عن محاضراتك... (Shift+Enter لسطر جديد)"
-                      : "Ask any question about your recordings or any topic... (Shift+Enter for newline)"
+                      ? "اسأل عن تسجيلاتك أو أي موضوع..."
+                      : "Ask about your recordings or any topic..."
                   }
-                  className="max-h-28 min-h-8 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
-                  disabled={isLoading}
+                  className="max-h-28 min-h-9 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-xs leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none"
                 />
                 {isLoading ? (
                   <Button

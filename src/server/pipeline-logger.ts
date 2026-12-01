@@ -30,6 +30,7 @@ export type PipelineEventName =
   | "ANALYSIS_ERROR"
   | "QUIZ_START"
   | "QUIZ_COMPLETE"
+  | "JOB_FAILED"
   | "CHAT_START"
   | "CHAT_PROVIDER_SELECTED"
   | "CHAT_FIRST_TOKEN"

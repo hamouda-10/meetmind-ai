@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, lazy, Suspense, type ReactNode } from "react";
+import { memo, useState, useRef, useEffect, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -42,7 +42,7 @@ const AudioOrb3D = lazy(() =>
   import("@/components/3d/audio-orb-3d").then((m) => ({ default: m.AudioOrb3D })),
 );
 
-function WorkspaceMarkdown({ content }: { content: string }) {
+const WorkspaceMarkdown = memo(function WorkspaceMarkdown({ content }: { content: string }) {
   const [copiedCodeIdx, setCopiedCodeIdx] = useState<number | null>(null);
   const blocks = useMemo(() => {
     const parts: Array<{ type: "text" | "code"; lang?: string; value: string }> = [];
@@ -243,7 +243,7 @@ function WorkspaceMarkdown({ content }: { content: string }) {
       })}
     </div>
   );
-}
+});
 
 interface WorkspaceChatEntry {
   id: string;
@@ -719,8 +719,7 @@ export default function AIWorkspaceView() {
                     }
                   }
                 }}
-                className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-background/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={isStreaming}
+                className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-background/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               {isStreaming ? (
                 <Button
@@ -746,7 +745,7 @@ export default function AIWorkspaceView() {
 
             {chatLog.length > 0 && (
               <div className="mt-6 space-y-4">
-                {chatLog.map((item) => (
+                {(chatLog.length > 25 ? chatLog.slice(0, 25) : chatLog).map((item) => (
                   <div
                     key={item.id}
                     className="rounded-xl border border-border/60 bg-background/60 p-4 space-y-3"

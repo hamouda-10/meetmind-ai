@@ -15,6 +15,7 @@ interface KeyFailureRecord {
 }
 
 const keyFailures = new Map<string, KeyFailureRecord>();
+const modelCooldowns = new Map<string, { until: number; status?: number; category: string }>();
 let lastObservedGeminiError: { status?: number; category: string; updatedAt: number } | null = null;
 
 function hashKeyShort(key: string): string {
@@ -187,8 +188,10 @@ export function getGeminiConfig(): GeminiConfig {
 
   const textModel = (process.env.GEMINI_MODEL || "gemini-3.5-flash").trim();
   const fallbackTextModel = (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite").trim();
-  const chatModel = (process.env.GEMINI_CHAT_MODEL || textModel).trim();
-  const fallbackChatModel = (process.env.GEMINI_CHAT_FALLBACK_MODEL || fallbackTextModel).trim();
+  // Separate model responsibilities: Chat optimizes for lowest TTFT (flash-lite primary -> flash fallback),
+  // while deep Analysis/Quiz use textModel (flash primary -> flash-lite fallback).
+  const chatModel = (process.env.GEMINI_CHAT_MODEL || fallbackTextModel).trim();
+  const fallbackChatModel = (process.env.GEMINI_CHAT_FALLBACK_MODEL || textModel).trim();
 
   return {
     textModel,
@@ -285,9 +288,14 @@ export function isRetryableGeminiError(err: unknown): boolean {
 
 export function isBillingExhaustionError(err: unknown): boolean {
   const status = extractHttpStatus(err);
+  // HTTP 429 is a per-model rate/quota limit (retryable via fallback model), NEVER hard billing exhaustion.
+  // Google's standard 429 body mentions "plan and billing details", which must NOT block model fallback!
+  if (status === 429) return false;
   if (status === 402) return true;
   if (err instanceof Error) {
-    return /402|prepayment credits|credits are depleted|billing/i.test(err.message);
+    return /402|prepayment credits|credits are depleted|billing account is not active|billing_disabled/i.test(
+      err.message,
+    );
   }
   return false;
 }
@@ -322,8 +330,10 @@ export type AiChatLifecycleEvent =
   | "AI_CHAT_START"
   | "AI_PROVIDER_SELECTED"
   | "AI_REQUEST_SENT"
+  | "AI_FIRST_TOKEN"
   | "AI_RESPONSE_RECEIVED"
   | "AI_FALLBACK"
+  | "AI_ERROR"
   | "AI_CHAT_ERROR"
   | "CHAT_START"
   | "CHAT_PROVIDER_SELECTED"
@@ -346,7 +356,7 @@ export function logAiChatLifecycle(
     event,
     ...safeDetails,
   });
-  if (event === "AI_CHAT_ERROR" || event === "CHAT_ERROR") {
+  if (event === "AI_CHAT_ERROR" || event === "CHAT_ERROR" || event === "AI_ERROR") {
     console.error(`[MeetMindAI] ${payload}`);
   } else if (event === "AI_FALLBACK") {
     console.warn(`[MeetMindAI] ${payload}`);
@@ -455,10 +465,21 @@ export async function executeWithRetryAndFallback<T>(
     }
   };
 
-  const modelsToTry: string[] = [primaryModel];
+  const rawModels: string[] = [primaryModel];
   if (fallbackModel && fallbackModel !== primaryModel) {
-    modelsToTry.push(fallbackModel);
+    rawModels.push(fallbackModel);
   }
+  const nowCheckMs = Date.now();
+  const modelsToTry: string[] = [
+    ...rawModels.filter((m) => {
+      const cd = modelCooldowns.get(m);
+      return !cd || cd.until <= nowCheckMs;
+    }),
+    ...rawModels.filter((m) => {
+      const cd = modelCooldowns.get(m);
+      return Boolean(cd && cd.until > nowCheckMs);
+    }),
+  ];
 
   let lastError: unknown = null;
   let totalAttempts = 0;
@@ -498,6 +519,7 @@ export async function executeWithRetryAndFallback<T>(
         try {
           const result = await invokeWithTimeout(currentModel, activeClient);
           lastObservedGeminiError = null;
+          modelCooldowns.delete(currentModel);
           if (activeKey) keyFailures.delete(hashKeyShort(activeKey));
           if (totalAttempts > 1) {
             logGeminiStructured({
@@ -583,8 +605,13 @@ export async function executeWithRetryAndFallback<T>(
             });
           }
 
-          // Model not found (404) -> jump immediately to fallback model without wasting retries
+          // Model not found (404) -> record cooldown & jump immediately to fallback model without wasting retries
           if (status === 404) {
+            modelCooldowns.set(currentModel, {
+              until: Date.now() + 10 * 60 * 1000,
+              status: 404,
+              category: "model_not_found",
+            });
             logGeminiStructured({
               level: "warn",
               event: "gemini_model_not_found",
@@ -608,6 +635,35 @@ export async function executeWithRetryAndFallback<T>(
 
           const hasMoreAttemptsThisModel = attempt < modelMaxAttempts - 1;
           const hasFallbackModelNext = mIdx < modelsToTry.length - 1;
+
+          // Quota/rate limit (429): immediately cool down this model (2m) and switch to healthy fallback with 0ms delay!
+          if (status === 429 && hasFallbackModelNext) {
+            modelCooldowns.set(currentModel, {
+              until: Date.now() + 120 * 1000,
+              status: 429,
+              category: "rate_limited",
+            });
+            if (isChatOp) {
+              logAiChatLifecycle("AI_FALLBACK", {
+                requestId: options?.requestId,
+                fromModel: currentModel,
+                toModel: modelsToTry[mIdx + 1],
+                status: 429,
+                category: "rate_limited",
+                reason: "quota_bypass_to_healthy_model",
+              });
+            }
+            logGeminiStructured({
+              level: "warn",
+              event: "gemini_quota_fast_fallback",
+              operation,
+              model: currentModel,
+              status: 429,
+              errorCategory: "rate_limited",
+              detail: `Model ${currentModel} hit 429 quota limit; cooling down 120s and switching immediately to ${modelsToTry[mIdx + 1]}.`,
+            });
+            break;
+          }
 
           if (retryable && hasMoreAttemptsThisModel) {
             const exponent = Math.min(attempt, 3);

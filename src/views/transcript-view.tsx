@@ -431,13 +431,57 @@ export default function TranscriptView() {
     }
   }, [urlTime, currentSelection?.id]);
 
-  // Segments & Speakers
+  // Segments & Speakers (memoized so 4Hz audio timeupdate never recomputes full filtering)
   const segments = useMemo(() => currentSelection?.item.segments || [], [currentSelection]);
-  const speakers = Array.from(new Set(segments.map((s) => s.speaker)));
+  const speakers = useMemo(() => Array.from(new Set(segments.map((s) => s.speaker))), [segments]);
   const activeSegId = useMemo(() => {
     const active = segments.find((s) => currentTime >= s.startTime && currentTime <= s.endTime);
     return active?.id || null;
   }, [segments, currentTime]);
+
+  const [visibleSegmentLimit, setVisibleSegmentLimit] = useState<number>(120);
+
+  useEffect(() => {
+    setVisibleSegmentLimit(120);
+  }, [currentSelection?.id]);
+
+  // Filtered segments with Arabic normalization (memoized)
+  const filteredSegments = useMemo(() => {
+    const q = searchQuery.trim();
+    return segments.filter((seg) => {
+      const matchesSearch =
+        !q || matchesArabicQuery(seg.text, q) || matchesArabicQuery(seg.speaker, q);
+      const matchesSpeaker = speakerFilter === "ALL" || seg.speaker === speakerFilter;
+      return matchesSearch && matchesSpeaker;
+    });
+  }, [segments, searchQuery, speakerFilter]);
+
+  const transcriptIsRtl = useMemo(
+    () =>
+      /[\u0600-\u06FF]/.test(
+        filteredSegments
+          .slice(0, 24)
+          .map((s) => s.text)
+          .join(" "),
+      ),
+    [filteredSegments],
+  );
+
+  // Auto-expand window if audio playback moves past the currently rendered slice
+  useEffect(() => {
+    if (!activeSegId) return;
+    const activeIdx = filteredSegments.findIndex((s) => s.id === activeSegId);
+    if (activeIdx >= visibleSegmentLimit) {
+      setVisibleSegmentLimit(activeIdx + 60);
+    }
+  }, [activeSegId, filteredSegments, visibleSegmentLimit]);
+
+  const visibleSegments = useMemo(() => {
+    if (searchQuery.trim() || filteredSegments.length <= visibleSegmentLimit) {
+      return filteredSegments;
+    }
+    return filteredSegments.slice(0, visibleSegmentLimit);
+  }, [filteredSegments, searchQuery, visibleSegmentLimit]);
 
   useEffect(() => {
     if (isPlaying && activeSegId && activeSegId !== lastScrolledSegIdRef.current) {
@@ -445,16 +489,6 @@ export default function TranscriptView() {
       activeSegmentRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }, [isPlaying, activeSegId]);
-
-  // Filtered segments with Arabic normalization
-  const filteredSegments = segments.filter((seg) => {
-    const matchesSearch =
-      searchQuery === "" ||
-      matchesArabicQuery(seg.text, searchQuery) ||
-      matchesArabicQuery(seg.speaker, searchQuery);
-    const matchesSpeaker = speakerFilter === "ALL" || seg.speaker === speakerFilter;
-    return matchesSearch && matchesSpeaker;
-  });
 
   // Edit segment mutation
   const updateMutation = useMutation({
@@ -1916,21 +1950,14 @@ export default function TranscriptView() {
                     </div>
                   ) : (
                     <div
-                      dir={
-                        /[\u0600-\u06FF]/.test(filteredSegments.map((s) => s.text).join(" "))
-                          ? "rtl"
-                          : "ltr"
-                      }
+                      dir={transcriptIsRtl ? "rtl" : "ltr"}
                       className={`prose prose-sm dark:prose-invert max-w-none ${
-                        /[\u0600-\u06FF]/.test(filteredSegments.map((s) => s.text).join(" "))
-                          ? "text-right"
-                          : "text-left"
+                        transcriptIsRtl ? "text-right" : "text-left"
                       } font-sans leading-relaxed text-foreground/90 space-y-4 text-base selection:bg-primary/20`}
                     >
                       <p className="inline leading-loose">
-                        {filteredSegments.map((seg, idx) => {
-                          const isActive =
-                            currentTime >= seg.startTime && currentTime <= seg.endTime;
+                        {visibleSegments.map((seg, idx) => {
+                          const isActive = activeSegId === seg.id;
                           return (
                             <span
                               key={seg.id}
@@ -1962,11 +1989,35 @@ export default function TranscriptView() {
                               >
                                 {searchQuery ? highlightQuery(seg.text, searchQuery) : seg.text}
                               </span>
-                              {idx < filteredSegments.length - 1 ? " " : ""}
+                              {idx < visibleSegments.length - 1 ? " " : ""}
                             </span>
                           );
                         })}
                       </p>
+                      {filteredSegments.length > visibleSegments.length && (
+                        <div className="pt-3 flex items-center justify-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setVisibleSegmentLimit((n) => n + 120)}
+                            className="text-xs cursor-pointer"
+                          >
+                            {isArabic
+                              ? `عرض المزيد (+120 من أصل ${filteredSegments.length})`
+                              : `Load +120 more (${visibleSegments.length} / ${filteredSegments.length})`}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setVisibleSegmentLimit(filteredSegments.length)}
+                            className="text-xs cursor-pointer"
+                          >
+                            {isArabic ? "عرض الكل" : "Show all"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </GlassCard>
@@ -2053,126 +2104,155 @@ export default function TranscriptView() {
                   </div>
                 </div>
               ) : (
-                /* View 2: Detailed Speaker Segments List */
+                /* View 2: Detailed Speaker Segments List (windowed for instant rendering of long lectures) */
                 <div className="space-y-3">
                   {filteredSegments.length === 0 ? (
                     <GlassCard className="p-8 text-center text-muted-foreground text-sm space-y-3">
                       <p>لم يتم العثور على أي مقاطع نصية تطابق بحثك في هذا التسجيل.</p>
                     </GlassCard>
                   ) : (
-                    filteredSegments.map((seg) => {
-                      const isEditing = editingSegId === seg.id;
-                      const isActive = currentTime >= seg.startTime && currentTime <= seg.endTime;
-                      const isSegArabic = /[\u0600-\u06FF]/.test(seg.text || "");
+                    <>
+                      {visibleSegments.map((seg) => {
+                        const isEditing = editingSegId === seg.id;
+                        const isActive = activeSegId === seg.id;
+                        const isSegArabic = /[\u0600-\u06FF]/.test(seg.text || "");
 
-                      return (
-                        <GlassCard
-                          key={seg.id}
-                          dir={isSegArabic ? "rtl" : "ltr"}
-                          ref={
-                            isActive
-                              ? (activeSegmentRef as React.RefObject<HTMLDivElement>)
-                              : undefined
-                          }
-                          className={`p-4 transition-all relative group ${
-                            isSegArabic ? "text-right" : "text-left"
-                          } ${
-                            isActive
-                              ? "border-primary/60 bg-primary/5 shadow-sm"
-                              : "hover:border-primary/30"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-3 mb-2">
-                            <div className="flex items-center gap-2">
-                              <Badge
-                                variant="outline"
-                                onClick={() => {
-                                  setRenamingSpeaker(seg.speaker);
-                                  setNewSpeakerName(seg.speaker);
-                                }}
-                                className="font-mono text-xs flex items-center gap-1 font-semibold text-primary cursor-pointer hover:border-primary"
-                                title={
-                                  isArabic ? "انقر لإعادة تسمية المتحدث" : "Click to rename speaker"
-                                }
-                              >
-                                <User className="h-3 w-3" />
-                                <span>{seg.speaker}</span>
-                              </Badge>
-                              <button
-                                onClick={() => jumpToTimestamp(seg.startTime)}
-                                className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-primary transition-colors cursor-pointer bg-background/60 px-2 py-0.5 rounded border border-border/40"
-                                title={
-                                  isArabic
-                                    ? "انقر للاستماع فورياً من هذه اللحظة"
-                                    : "Click to play from this timestamp"
-                                }
-                              >
-                                <Clock className="h-3 w-3" />
-                                <span dir="ltr">
-                                  [{formatTime(seg.startTime)} - {formatTime(seg.endTime)}]
-                                </span>
-                              </button>
+                        return (
+                          <GlassCard
+                            key={seg.id}
+                            dir={isSegArabic ? "rtl" : "ltr"}
+                            ref={
+                              isActive
+                                ? (activeSegmentRef as React.RefObject<HTMLDivElement>)
+                                : undefined
+                            }
+                            className={`p-4 transition-all relative group ${
+                              isSegArabic ? "text-right" : "text-left"
+                            } ${
+                              isActive
+                                ? "border-primary/60 bg-primary/5 shadow-sm"
+                                : "hover:border-primary/30"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3 mb-2">
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant="outline"
+                                  onClick={() => {
+                                    setRenamingSpeaker(seg.speaker);
+                                    setNewSpeakerName(seg.speaker);
+                                  }}
+                                  className="font-mono text-xs flex items-center gap-1 font-semibold text-primary cursor-pointer hover:border-primary"
+                                  title={
+                                    isArabic
+                                      ? "انقر لإعادة تسمية المتحدث"
+                                      : "Click to rename speaker"
+                                  }
+                                >
+                                  <User className="h-3 w-3" />
+                                  <span>{seg.speaker}</span>
+                                </Badge>
+                                <button
+                                  onClick={() => jumpToTimestamp(seg.startTime)}
+                                  className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-primary transition-colors cursor-pointer bg-background/60 px-2 py-0.5 rounded border border-border/40"
+                                  title={
+                                    isArabic
+                                      ? "انقر للاستماع فورياً من هذه اللحظة"
+                                      : "Click to play from this timestamp"
+                                  }
+                                >
+                                  <Clock className="h-3 w-3" />
+                                  <span dir="ltr">
+                                    [{formatTime(seg.startTime)} - {formatTime(seg.endTime)}]
+                                  </span>
+                                </button>
+                              </div>
+
+                              {!isEditing && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 text-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                  onClick={() => {
+                                    setEditingSegId(seg.id);
+                                    setEditedText(seg.text);
+                                  }}
+                                >
+                                  <Edit2 className="h-3 w-3 me-1" />{" "}
+                                  {isArabic ? "تعديل النص" : "Edit"}
+                                </Button>
+                              )}
                             </div>
 
-                            {!isEditing && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 text-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                onClick={() => {
-                                  setEditingSegId(seg.id);
-                                  setEditedText(seg.text);
-                                }}
-                              >
-                                <Edit2 className="h-3 w-3 me-1" />{" "}
-                                {isArabic ? "تعديل النص" : "Edit"}
-                              </Button>
-                            )}
-                          </div>
-
-                          {isEditing ? (
-                            <div className="space-y-2 mt-2">
-                              <Input
+                            {isEditing ? (
+                              <div className="space-y-2 mt-2">
+                                <Input
+                                  dir={isSegArabic ? "rtl" : "ltr"}
+                                  value={editedText}
+                                  onChange={(e) => setEditedText(e.target.value)}
+                                  className={`bg-background/80 text-sm ${
+                                    isSegArabic ? "text-right" : "text-left"
+                                  }`}
+                                  autoFocus
+                                />
+                                <div className="flex gap-2 justify-end">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setEditingSegId(null)}
+                                    className="cursor-pointer text-xs"
+                                  >
+                                    <X className="h-3.5 w-3.5 me-1" />{" "}
+                                    {isArabic ? "إلغاء" : "Cancel"}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    className="gradient-primary text-primary-foreground cursor-pointer text-xs"
+                                    onClick={() => handleSaveEdit(seg.id)}
+                                  >
+                                    <Check className="h-3.5 w-3.5 me-1" />{" "}
+                                    {isArabic ? "حفظ التعديل" : "Save"}
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <p
                                 dir={isSegArabic ? "rtl" : "ltr"}
-                                value={editedText}
-                                onChange={(e) => setEditedText(e.target.value)}
-                                className={`bg-background/80 text-sm ${
+                                className={`text-sm text-foreground/90 leading-relaxed font-sans select-text font-medium ${
                                   isSegArabic ? "text-right" : "text-left"
                                 }`}
-                                autoFocus
-                              />
-                              <div className="flex gap-2 justify-end">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setEditingSegId(null)}
-                                  className="cursor-pointer text-xs"
-                                >
-                                  <X className="h-3.5 w-3.5 me-1" /> {isArabic ? "إلغاء" : "Cancel"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  className="gradient-primary text-primary-foreground cursor-pointer text-xs"
-                                  onClick={() => handleSaveEdit(seg.id)}
-                                >
-                                  <Check className="h-3.5 w-3.5 me-1" />{" "}
-                                  {isArabic ? "حفظ التعديل" : "Save"}
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            <p
-                              dir={isSegArabic ? "rtl" : "ltr"}
-                              className={`text-sm text-foreground/90 leading-relaxed font-sans select-text font-medium ${
-                                isSegArabic ? "text-right" : "text-left"
-                              }`}
-                            >
-                              {searchQuery ? highlightQuery(seg.text, searchQuery) : seg.text}
-                            </p>
-                          )}
-                        </GlassCard>
-                      );
-                    })
+                              >
+                                {searchQuery ? highlightQuery(seg.text, searchQuery) : seg.text}
+                              </p>
+                            )}
+                          </GlassCard>
+                        );
+                      })}
+                      {filteredSegments.length > visibleSegments.length && (
+                        <div className="pt-2 flex items-center justify-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setVisibleSegmentLimit((n) => n + 120)}
+                            className="text-xs cursor-pointer"
+                          >
+                            {isArabic
+                              ? `عرض المزيد (+120 من أصل ${filteredSegments.length})`
+                              : `Load +120 more (${visibleSegments.length} / ${filteredSegments.length})`}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setVisibleSegmentLimit(filteredSegments.length)}
+                            className="text-xs cursor-pointer"
+                          >
+                            {isArabic ? "عرض الكل" : "Show all"}
+                          </Button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}

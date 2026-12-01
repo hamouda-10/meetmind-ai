@@ -49,13 +49,14 @@ export const THEME_OPTIONS: readonly ThemeMeta[] = [
   {
     id: "sky-blue",
     label: "Sky Blue",
-    descEn: "Fresh light sky blue, crisp white & cyan modern palette",
-    descAr: "أزرق سماوي فاتح ومنعش مع أبيض ناصع وتدرجات سماوية",
+    descEn:
+      "Crisp white surfaces with dominant cyan (#00B8D9), black contrast & subtle gold accents",
+    descAr: "أبيض ناصع بلمسات سماوي سيان قوية (#00B8D9) وتباين أسود ولمسات ذهبية راقية",
     isDarkSurface: false,
     metaThemeColor: "#F4FAFF",
-    dotColor: "#0284C7",
-    dotBorder: "#BAE6FD",
-    swatches: ["#F4FAFF", "#0284C7", "#38BDF8"],
+    dotColor: "#00B8D9",
+    dotBorder: "#22D3EE",
+    swatches: ["#FFFFFF", "#00B8D9", "#D4AF37"],
   },
 ] as const;
 

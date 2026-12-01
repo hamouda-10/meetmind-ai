@@ -2799,6 +2799,61 @@ export class AiChatServiceError extends Error {
   }
 }
 
+interface CachedChatResponseEntry {
+  answer: string;
+  model: string;
+  citations: { speaker: string; timestamp: string; quote: string }[];
+  evidenceFound: boolean;
+  createdAt: number;
+}
+
+const CHAT_CACHE_TTL_MS = 10 * 60 * 1000;
+const CHAT_CACHE_MAX_ENTRIES = 200;
+const userScopedChatCache = new Map<string, CachedChatResponseEntry>();
+
+function buildUserScopedChatCacheKey(params: {
+  userId: string;
+  scope: ChatScope;
+  resourceId?: string;
+  question: string;
+  recentTurns: Array<{ role: string; content: string }>;
+  model: string;
+  lang: string;
+  ragBlock: string;
+}): string {
+  const normQ = normalizeArabicAndLatin(params.question);
+  const turnsSig = params.recentTurns
+    .map((t) => `${t.role}:${normalizeArabicAndLatin(t.content).slice(0, 120)}`)
+    .join("|");
+  const ragSig = params.ragBlock
+    ? crypto.createHash("sha256").update(params.ragBlock).digest("hex").slice(0, 16)
+    : "";
+  return crypto
+    .createHash("sha256")
+    .update(
+      `chat_v${PROMPT_VERSION}|u:${params.userId}|s:${params.scope}|r:${params.resourceId || ""}|m:${params.model}|l:${params.lang}|q:${normQ}|h:${turnsSig}|rag:${ragSig}`,
+    )
+    .digest("hex");
+}
+
+function getCachedUserChatResponse(cacheKey: string): CachedChatResponseEntry | null {
+  const entry = userScopedChatCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > CHAT_CACHE_TTL_MS) {
+    userScopedChatCache.delete(cacheKey);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedUserChatResponse(cacheKey: string, entry: CachedChatResponseEntry): void {
+  if (userScopedChatCache.size >= CHAT_CACHE_MAX_ENTRIES) {
+    const oldestKey = userScopedChatCache.keys().next().value;
+    if (oldestKey) userScopedChatCache.delete(oldestKey);
+  }
+  userScopedChatCache.set(cacheKey, entry);
+}
+
 /**
  * Production MeetMind Super AI Chat Engine (streaming + non-streaming unified):
  * - Structured multi-turn context management (System + User Profile/Facts + Earlier Summary + Recent Native Turns + Optional Scoped Recording RAG)
@@ -3032,7 +3087,7 @@ export async function askMeetMindAIStream(
 
     // Strict anti-hallucination gate for specific factual recording queries with zero lexical evidence
     const isBroadRecordingRequest =
-      /(لخص|ملخص|موضوع|عن إيه|عن ايه|أهم النقاط|اهم النقاط|المهام|تكليف|القرارات|كويز|اختبار|أسئلة|اسئلة|نقاط|فكرة|المحتوى|اشرح|مراجعة|ملاحظات|summary|summarize|overview|main points|key points|topics|action items|tasks|decisions|quiz|flashcards|what is this|what was discussed|explain this)/i.test(
+      /(لخص|ملخص|موضوع|عن إيه|عن ايه|اتكلمنا|ناقشنا|أهم النقاط|اهم النقاط|المهام|تكليف|القرارات|كويز|اختبار|أسئلة|اسئلة|نقاط|فكرة|المحتوى|اشرح|مراجعة|ملاحظات|summary|summarize|overview|main points|key points|topics|action items|tasks|decisions|quiz|flashcards|what is this|what (?:was|were) (?:discussed|covered|talked about)|what did (?:we|they|he|she|the (?:speaker|lecturer|professor|instructor|team)) (?:discuss|talk about|cover|say)|explain this)/i.test(
         question,
       );
     if (!isBroadRecordingRequest && rawBm25Matches.length === 0) {
@@ -3204,6 +3259,75 @@ export async function askMeetMindAIStream(
   const ai = getGeminiClient();
   if (ai && !signal?.aborted) {
     const config = getGeminiConfig();
+    const chatCacheEligible =
+      !signal?.aborted && ctx.recentTurns.length <= 2 && question.length <= 600;
+    const chatCacheKey = chatCacheEligible
+      ? buildUserScopedChatCacheKey({
+          userId,
+          scope: effectiveScope,
+          resourceId,
+          question,
+          recentTurns: ctx.recentTurns,
+          model: config.chatModel,
+          lang: appLanguage || (questionIsAr ? "ar" : "en"),
+          ragBlock: localRagBlock,
+        })
+      : "";
+    const cachedChat = chatCacheKey ? getCachedUserChatResponse(chatCacheKey) : null;
+    if (cachedChat) {
+      const ttftMs = Math.max(1, Date.now() - requestStartMs);
+      logAiChatLifecycle("AI_PROVIDER_SELECTED", {
+        requestId,
+        provider: "gemini-cache",
+        model: cachedChat.model,
+        cacheHit: true,
+      });
+      logAiChatLifecycle("AI_FIRST_TOKEN", {
+        requestId,
+        provider: "gemini-cache",
+        model: cachedChat.model,
+        ttftMs,
+        cacheHit: true,
+      });
+      logAiChatLifecycle("CHAT_FIRST_TOKEN", {
+        requestId,
+        provider: "gemini-cache",
+        model: cachedChat.model,
+        ttftMs,
+        cacheHit: true,
+      });
+      callbacks.onMeta?.({
+        engine: "gemini",
+        model: cachedChat.model,
+        scope: effectiveScope,
+        citations: cachedChat.citations,
+        evidenceFound: cachedChat.evidenceFound,
+      });
+      callbacks.onToken(cachedChat.answer);
+      const totalMs = Math.max(ttftMs, Date.now() - requestStartMs);
+      const completeMeta = {
+        requestId,
+        provider: "gemini-cache",
+        model: cachedChat.model,
+        ttftMs,
+        latencyMs: totalMs,
+        answerChars: cachedChat.answer.length,
+        cacheHit: true,
+      };
+      logAiChatLifecycle("AI_RESPONSE_RECEIVED", completeMeta);
+      logAiChatLifecycle("CHAT_COMPLETE", completeMeta);
+      const done: StreamChatDone = {
+        answer: cachedChat.answer,
+        evidenceFound: cachedChat.evidenceFound,
+        citations: cachedChat.citations,
+        suggestedFollowUps: defaultFollowUps,
+        telemetry: { ttftMs, totalMs, engine: "gemini", model: cachedChat.model },
+      };
+      persistTurn(done);
+      callbacks.onDone?.(done);
+      return { result: done };
+    }
+
     const providerMeta = {
       requestId,
       provider: "gemini-cloud",
@@ -3234,6 +3358,12 @@ export async function askMeetMindAIStream(
       parts: [{ text: currentTurnBlocks.join("\n\n") }],
     });
 
+    // Optimize thinking depth per prompt complexity: MINIMAL gives ~350ms TTFT on conversational turns
+    const chatThinkingLevel =
+      ctx.intent.wantsCode || ctx.intent.lengthPreference === "detailed"
+        ? ThinkingLevel.LOW
+        : ThinkingLevel.MINIMAL;
+
     try {
       const { result: openedStream, modelUsed: activeCloudModel } =
         await executeWithRetryAndFallback(
@@ -3247,7 +3377,7 @@ export async function askMeetMindAIStream(
               contents: cloudContents,
               config: {
                 systemInstruction: cloudSystemParts.join("\n\n"),
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                thinkingConfig: { thinkingLevel: chatThinkingLevel },
               },
             });
             const iterator = rawStream[Symbol.asyncIterator]();
@@ -3276,9 +3406,9 @@ export async function askMeetMindAIStream(
             primaryModel: config.chatModel,
             fallbackModel: config.fallbackChatModel,
             maxRetries: 1,
-            baseDelayMs: 500,
-            maxDelayMs: 2000,
-            timeoutMs: 25_000,
+            baseDelayMs: 350,
+            maxDelayMs: 1200,
+            timeoutMs: 14_000,
             requestId,
           },
         );
@@ -3293,12 +3423,14 @@ export async function askMeetMindAIStream(
 
       let fullReply = openedStream.initialText;
       const firstTokenAt: number | null = openedStream.firstTokenTimestamp;
-      logAiChatLifecycle("CHAT_FIRST_TOKEN", {
+      const firstTokenMeta = {
         requestId,
         provider: "gemini-cloud",
         model: activeCloudModel,
         ttftMs: Math.max(1, firstTokenAt - requestStartMs),
-      });
+      };
+      logAiChatLifecycle("AI_FIRST_TOKEN", firstTokenMeta);
+      logAiChatLifecycle("CHAT_FIRST_TOKEN", firstTokenMeta);
       if (!signal?.aborted) {
         callbacks.onToken(openedStream.initialText);
       }
@@ -3346,7 +3478,18 @@ export async function askMeetMindAIStream(
           telemetry: { ttftMs, totalMs, engine: "gemini", model: activeCloudModel },
           aborted: Boolean(signal?.aborted),
         };
-        if (!signal?.aborted) persistTurn(done);
+        if (!signal?.aborted) {
+          if (chatCacheKey && !done.aborted) {
+            setCachedUserChatResponse(chatCacheKey, {
+              answer: done.answer,
+              model: activeCloudModel,
+              citations: done.citations,
+              evidenceFound: done.evidenceFound,
+              createdAt: nowMs,
+            });
+          }
+          persistTurn(done);
+        }
         callbacks.onDone?.(done);
         return { result: done };
       }
@@ -3545,6 +3688,7 @@ export async function askMeetMindAIStream(
     latencyMs: Date.now() - requestStartMs,
     reason: cloudErrorDetails?.reason || "All AI chat providers unavailable.",
   };
+  logAiChatLifecycle("AI_ERROR", errorMeta);
   logAiChatLifecycle("AI_CHAT_ERROR", errorMeta);
   logAiChatLifecycle("CHAT_ERROR", errorMeta);
 
