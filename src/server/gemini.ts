@@ -297,6 +297,7 @@ export function sanitizeLogText(text: string): string {
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_API_KEY]")
     .replace(/AQ\.[0-9A-Za-z._-]{16,}/g, "[REDACTED_API_KEY]")
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
+    .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
     .replace(/("?x-goog-api-key"?\s*[:=]\s*"?)[^"\s,}]+/gi, "$1[REDACTED_API_KEY]")
     .slice(0, 320);
 }
@@ -323,7 +324,12 @@ export type AiChatLifecycleEvent =
   | "AI_REQUEST_SENT"
   | "AI_RESPONSE_RECEIVED"
   | "AI_FALLBACK"
-  | "AI_CHAT_ERROR";
+  | "AI_CHAT_ERROR"
+  | "CHAT_START"
+  | "CHAT_PROVIDER_SELECTED"
+  | "CHAT_FIRST_TOKEN"
+  | "CHAT_COMPLETE"
+  | "CHAT_ERROR";
 
 export function logAiChatLifecycle(
   event: AiChatLifecycleEvent,
@@ -340,7 +346,7 @@ export function logAiChatLifecycle(
     event,
     ...safeDetails,
   });
-  if (event === "AI_CHAT_ERROR") {
+  if (event === "AI_CHAT_ERROR" || event === "CHAT_ERROR") {
     console.error(`[MeetMindAI] ${payload}`);
   } else if (event === "AI_FALLBACK") {
     console.warn(`[MeetMindAI] ${payload}`);

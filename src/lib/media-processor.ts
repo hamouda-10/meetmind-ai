@@ -99,8 +99,14 @@ export function validateClientMediaFile(file: File): { valid: boolean; error?: s
 }
 
 export function saveActiveUploadJob(job: SavedActiveUploadJob): void {
+  const raw = JSON.stringify(job);
   try {
-    sessionStorage.setItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY, JSON.stringify(job));
+    localStorage.setItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY, raw);
+  } catch {
+    // ignore storage quota/privacy errors
+  }
+  try {
+    sessionStorage.setItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY, raw);
   } catch {
     // ignore storage quota/privacy errors
   }
@@ -108,13 +114,15 @@ export function saveActiveUploadJob(job: SavedActiveUploadJob): void {
 
 export function getSavedActiveUploadJob(): SavedActiveUploadJob | null {
   try {
-    const raw = sessionStorage.getItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY) ||
+      sessionStorage.getItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedActiveUploadJob;
     if (!parsed?.jobId) return null;
     // Ignore stale entries older than 6 hours
     if (Date.now() - (parsed.startedAt || 0) > 6 * 3600 * 1000) {
-      sessionStorage.removeItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY);
+      clearSavedActiveUploadJob();
       return null;
     }
     return parsed;
@@ -124,6 +132,11 @@ export function getSavedActiveUploadJob(): SavedActiveUploadJob | null {
 }
 
 export function clearSavedActiveUploadJob(): void {
+  try {
+    localStorage.removeItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
   try {
     sessionStorage.removeItem(ACTIVE_UPLOAD_JOB_STORAGE_KEY);
   } catch {

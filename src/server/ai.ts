@@ -229,9 +229,9 @@ function suspendGeminiIfUnavailableError(err: unknown): void {
     status === 401 ||
     status === 402 ||
     status === 403 ||
-    /fetch failed|enotfound|econnrefused|econnreset|etimedout|network|api key/i.test(msg)
+    /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(msg)
   ) {
-    suspendCloudGeminiTemporarily(10 * 60 * 1000);
+    suspendCloudGeminiTemporarily(45 * 1000);
   }
 }
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -2837,15 +2837,22 @@ export async function askMeetMindAIStream(
       ? "general"
       : "all-recordings";
 
-  const allMeetings = db.get("meetings");
-  const allLectures = db.get("lectures");
-  const allTasks = db.get("actionItems");
-  const allQuizzes = db.get("quizzes");
-  const allFlashcards = db.get("flashcards");
-
-  const meetings = isAdmin ? allMeetings : allMeetings.filter((m) => m.hostId === userId);
-  const lectures = isAdmin ? allLectures : allLectures.filter((l) => l.instructorId === userId);
-  const allowedIds = new Set([...meetings.map((m) => m.id), ...lectures.map((l) => l.id)]);
+  const needWorkspaceData = effectiveScope !== "general";
+  const allMeetings = needWorkspaceData ? db.get("meetings") : [];
+  const allLectures = needWorkspaceData ? db.get("lectures") : [];
+  const meetings = needWorkspaceData
+    ? isAdmin
+      ? allMeetings
+      : allMeetings.filter((m) => m.hostId === userId)
+    : [];
+  const lectures = needWorkspaceData
+    ? isAdmin
+      ? allLectures
+      : allLectures.filter((l) => l.instructorId === userId)
+    : [];
+  const allowedIds = needWorkspaceData
+    ? new Set([...meetings.map((m) => m.id), ...lectures.map((l) => l.id)])
+    : new Set<string>();
 
   if (resourceId) {
     const existsAnywhere =
@@ -2855,19 +2862,27 @@ export async function askMeetMindAIStream(
     }
   }
 
-  const tasks = isAdmin
-    ? allTasks
-    : allTasks.filter(
-        (t) => t.userId === userId || allowedIds.has(t.meetingId || t.lectureId || ""),
-      );
-  const quizzes = isAdmin
-    ? allQuizzes
-    : allQuizzes.filter((q) => allowedIds.has(q.lectureId || q.meetingId || ""));
-  const flashcards = isAdmin
-    ? allFlashcards
-    : allFlashcards.filter((f) =>
-        allowedIds.has(f.lectureId || f.meetingId || f.deckId.replace("deck_", "")),
-      );
+  // Lazy workspace entity accessors: only scanned on analytical fallback, zero cost on Gemini chat!
+  const getScopedWorkspaceEntities = () => {
+    const allTasks = db.get("actionItems");
+    const allQuizzes = db.get("quizzes");
+    const allFlashcards = db.get("flashcards");
+    return {
+      tasks: isAdmin
+        ? allTasks
+        : allTasks.filter(
+            (t) => t.userId === userId || allowedIds.has(t.meetingId || t.lectureId || ""),
+          ),
+      quizzes: isAdmin
+        ? allQuizzes
+        : allQuizzes.filter((q) => allowedIds.has(q.lectureId || q.meetingId || "")),
+      flashcards: isAdmin
+        ? allFlashcards
+        : allFlashcards.filter((f) =>
+            allowedIds.has(f.lectureId || f.meetingId || f.deckId.replace("deck_", "")),
+          ),
+    };
+  };
 
   const userRecord = db.get("users").find((u) => u.id === userId);
   const scopedDbMessages = (db.get("chatMessages") || []).filter(
@@ -3149,22 +3164,24 @@ export async function askMeetMindAIStream(
     }
   }
 
-  // Finalize smart chat context with resolved recording RAG block
-  const ctx = buildSmartChatContext({
-    question,
-    clientHistory: history,
-    dbMessages: scopedDbMessages,
-    userRecord,
-    scope: effectiveScope,
-    targetItem,
-    recordingContextBlock: localRagBlock || undefined,
-    appLanguage,
-  });
+  // Reuse preContext directly when no recording RAG block was added (zero duplicate context construction!)
+  const ctx = localRagBlock
+    ? buildSmartChatContext({
+        question,
+        clientHistory: history,
+        dbMessages: scopedDbMessages,
+        userRecord,
+        scope: effectiveScope,
+        targetItem,
+        recordingContextBlock: localRagBlock,
+        appLanguage,
+      })
+    : preContext;
 
   const requestId = `chat_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
   const localLlmReady = isLocalLlmAvailable();
 
-  logAiChatLifecycle("AI_CHAT_START", {
+  const chatStartMeta = {
     requestId,
     scope: effectiveScope,
     hasResourceId: Boolean(resourceId),
@@ -3172,7 +3189,9 @@ export async function askMeetMindAIStream(
     appLanguage: appLanguage || "auto",
     pipelineMode: getNormalizedPipelineMode(),
     vercelRuntime: Boolean(process.env.VERCEL),
-  });
+  };
+  logAiChatLifecycle("AI_CHAT_START", chatStartMeta);
+  logAiChatLifecycle("CHAT_START", chatStartMeta);
 
   let cloudErrorDetails: {
     status?: number;
@@ -3185,13 +3204,15 @@ export async function askMeetMindAIStream(
   const ai = getGeminiClient();
   if (ai && !signal?.aborted) {
     const config = getGeminiConfig();
-    logAiChatLifecycle("AI_PROVIDER_SELECTED", {
+    const providerMeta = {
       requestId,
       provider: "gemini-cloud",
       primaryModel: config.chatModel,
       fallbackModel: config.fallbackChatModel,
       localOnnxEnabled: localLlmReady,
-    });
+    };
+    logAiChatLifecycle("AI_PROVIDER_SELECTED", providerMeta);
+    logAiChatLifecycle("CHAT_PROVIDER_SELECTED", providerMeta);
 
     const cloudSystemParts = [ctx.systemInstructionCloud];
     if (ctx.userProfileBlock) cloudSystemParts.push(ctx.userProfileBlock);
@@ -3272,6 +3293,12 @@ export async function askMeetMindAIStream(
 
       let fullReply = openedStream.initialText;
       const firstTokenAt: number | null = openedStream.firstTokenTimestamp;
+      logAiChatLifecycle("CHAT_FIRST_TOKEN", {
+        requestId,
+        provider: "gemini-cloud",
+        model: activeCloudModel,
+        ttftMs: Math.max(1, firstTokenAt - requestStartMs),
+      });
       if (!signal?.aborted) {
         callbacks.onToken(openedStream.initialText);
       }
@@ -3291,14 +3318,16 @@ export async function askMeetMindAIStream(
         const totalMs = Math.max(ttftMs, nowMs - requestStartMs);
         const notMentioned = Boolean(targetItem) && NOT_MENTIONED_RX.test(fullReply);
 
-        logAiChatLifecycle("AI_RESPONSE_RECEIVED", {
+        const completeMeta = {
           requestId,
           provider: "gemini-cloud",
           model: activeCloudModel,
           ttftMs,
           latencyMs: totalMs,
           answerChars: fullReply.trim().length,
-        });
+        };
+        logAiChatLifecycle("AI_RESPONSE_RECEIVED", completeMeta);
+        logAiChatLifecycle("CHAT_COMPLETE", completeMeta);
 
         logGeminiStructured({
           level: "info",
@@ -3449,6 +3478,7 @@ export async function askMeetMindAIStream(
 
   // Tier 3: Grounded recording analytical fallback ONLY for explicit recording/workspace queries
   if (effectiveScope === "recording" || ctx.intent.isWorkspaceQuery) {
+    const { tasks, quizzes, flashcards } = getScopedWorkspaceEntities();
     const builtIn = answerBuiltInChat({
       question,
       appLanguage,
@@ -3506,7 +3536,7 @@ export async function askMeetMindAIStream(
           ? "AI_RATE_LIMITED"
           : "AI_SERVICE_UNAVAILABLE";
 
-  logAiChatLifecycle("AI_CHAT_ERROR", {
+  const errorMeta = {
     requestId,
     status: finalStatus,
     category: finalCategory,
@@ -3514,7 +3544,9 @@ export async function askMeetMindAIStream(
     retryable: finalRetryable,
     latencyMs: Date.now() - requestStartMs,
     reason: cloudErrorDetails?.reason || "All AI chat providers unavailable.",
-  });
+  };
+  logAiChatLifecycle("AI_CHAT_ERROR", errorMeta);
+  logAiChatLifecycle("CHAT_ERROR", errorMeta);
 
   logGeminiStructured({
     level: "error",

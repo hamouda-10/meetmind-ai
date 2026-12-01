@@ -242,7 +242,7 @@ export function UploadRecordingDialog({
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
       if (sseUnsubRef.current) sseUnsubRef.current();
       if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
       if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
@@ -423,7 +423,7 @@ export function UploadRecordingDialog({
 
   const stopRealtimeTracking = () => {
     if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
+      clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
     if (sseUnsubRef.current) {
@@ -624,19 +624,30 @@ export function UploadRecordingDialog({
 
     const startFallbackInterval = () => {
       if (pollTimerRef.current) return;
-      pollTimerRef.current = setInterval(async () => {
-        try {
-          const snap = await api.getRecordingStatus(lookupKey);
-          await applyJobSnapshot(snap, tickIdxRef);
-        } catch {
+      let fallbackAttempt = 0;
+      const scheduleNextPoll = () => {
+        const delayMs = fallbackAttempt < 4 ? 1500 : fallbackAttempt < 12 ? 2500 : 4000;
+        pollTimerRef.current = setTimeout(async () => {
+          pollTimerRef.current = null;
+          if (completionHandledRef.current) return;
+          fallbackAttempt++;
           try {
-            const job = await api.getJob(jobId);
-            await applyJobSnapshot(job, tickIdxRef);
+            const snap = await api.getRecordingStatus(lookupKey);
+            await applyJobSnapshot(snap, tickIdxRef);
           } catch {
-            // keep polling while network recovers
+            try {
+              const job = await api.getJob(jobId);
+              await applyJobSnapshot(job, tickIdxRef);
+            } catch {
+              // keep polling while network recovers
+            }
           }
-        }
-      }, 1000);
+          if (!completionHandledRef.current) {
+            scheduleNextPoll();
+          }
+        }, delayMs);
+      };
+      scheduleNextPoll();
     };
 
     // Primary real-time SSE stream + automatic short-polling fallback if SSE drops
@@ -668,6 +679,32 @@ export function UploadRecordingDialog({
       setLivePartialPreview("");
       setLiveSegments([]);
       startPolling(saved.jobId, saved.resourceId);
+      return;
+    }
+
+    if (!isUploading && !completedTranscript) {
+      void api
+        .getJobs()
+        .then((jobs) => {
+          const nowMs = Date.now();
+          const activeRemote = (jobs || []).find((j) => {
+            if (j.status === "Completed" || j.status === "Failed" || j.status === "Cancelled") {
+              return false;
+            }
+            const touchedMs = Date.parse(j.updatedAt || j.createdAt || "") || 0;
+            return touchedMs > 0 && nowMs - touchedMs < 15 * 60 * 1000;
+          });
+          if (!activeRemote) return;
+          setActiveJobId(activeRemote.id);
+          setActiveResourceId(activeRemote.resourceId);
+          setTitle(activeRemote.fileName || title);
+          setType((activeRemote.resourceType as "meeting" | "lecture") || defaultType);
+          setIsUploading(true);
+          setJobStatus(activeRemote.status || "Transcribing");
+          setProgressPercent(activeRemote.progressPercent ?? 25);
+          startPolling(activeRemote.id, activeRemote.resourceId);
+        })
+        .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

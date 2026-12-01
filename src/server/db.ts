@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDataDir, getDbFilePath, getRecordingsDir } from "./storage";
+import { runInBackground } from "./vercel-background";
 
 const DATA_DIR = getDataDir();
 const DB_FILE = getDbFilePath();
@@ -132,12 +133,16 @@ export interface ActionItemRecord {
   lectureId?: string;
   title: string;
   ownerName?: string;
+  responsiblePerson?: string | null;
   dueDate?: string;
+  deadline?: string | null;
   deadlineText?: string;
   sourceTimestamp?: string;
   priority: "high" | "medium" | "low";
+  status?: "pending" | "completed";
   completed: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SpeakerBreakdownItem {
@@ -661,13 +666,226 @@ function getInitialData(): DatabaseSchema {
   };
 }
 
+interface PgQueryClient {
+  query: (text: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
+}
+
+function parseIsoMs(val?: string): number {
+  if (!val) return 0;
+  const ms = Date.parse(val);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function mergeById<T extends { id: string }>(
+  localList: T[],
+  remoteList: T[],
+  getScore: (item: T) => number,
+  shouldDrop?: (item: T) => boolean,
+): T[] {
+  const map = new Map<string, T>();
+  for (const r of remoteList || []) {
+    if (!r?.id || shouldDrop?.(r)) continue;
+    map.set(r.id, r);
+  }
+  for (const l of localList || []) {
+    if (!l?.id || shouldDrop?.(l)) continue;
+    const existing = map.get(l.id);
+    if (!existing || getScore(l) >= getScore(existing)) {
+      map.set(l.id, l);
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Atomic record-level merge across serverless instances so concurrent warm Lambdas
+ * never overwrite recordings, transcripts, summaries, quizzes, or users created elsewhere.
+ */
+export function mergeDatabaseSnapshots(
+  local: DatabaseSchema,
+  remote: DatabaseSchema,
+): DatabaseSchema {
+  const deletedSet = new Set<string>([
+    ...(remote.deletedResourceIds || []),
+    ...(local.deletedResourceIds || []),
+  ]);
+
+  // Extract chat clear markers encoded as `chat_clear|<userId>|<scopeKey>|<epochMs>`
+  const chatClearCutoffs = new Map<string, number>();
+  for (const entry of deletedSet) {
+    if (!entry.startsWith("chat_clear|")) continue;
+    const parts = entry.split("|");
+    if (parts.length >= 4) {
+      const key = `${parts[1]}|${parts[2]}`;
+      const ts = Number(parts[3]) || 0;
+      const prev = chatClearCutoffs.get(key) || 0;
+      if (ts > prev) chatClearCutoffs.set(key, ts);
+    }
+  }
+
+  const scoreRecording = (rec: MeetingRecord | LectureRecord): number => {
+    let score = parseIsoMs(rec.updatedAt || rec.createdAt);
+    if (rec.status === "Completed") score += 1;
+    if (rec.summary) score += 1;
+    if (Array.isArray(rec.segments) && rec.segments.length > 0) score += 1;
+    return score;
+  };
+
+  const meetings = mergeById(local.meetings, remote.meetings, scoreRecording, (m) =>
+    deletedSet.has(m.id),
+  ).sort((a, b) => parseIsoMs(b.createdAt) - parseIsoMs(a.createdAt));
+
+  const lectures = mergeById(local.lectures, remote.lectures, scoreRecording, (l) =>
+    deletedSet.has(l.id),
+  ).sort((a, b) => parseIsoMs(b.createdAt) - parseIsoMs(a.createdAt));
+
+  const users = mergeById(local.users, remote.users, (u) => parseIsoMs(u.updatedAt || u.createdAt));
+  const authSessions = mergeById(local.authSessions, remote.authSessions, (s) =>
+    Math.max(parseIsoMs(s.revokedAt), parseIsoMs(s.lastUsedAt), parseIsoMs(s.createdAt)),
+  );
+  const passwordResetTokens = mergeById(
+    local.passwordResetTokens,
+    remote.passwordResetTokens,
+    (t) => Math.max(parseIsoMs(t.usedAt), parseIsoMs(t.createdAt)),
+  );
+  const nowSec = Math.floor(Date.now() / 1000);
+  const revokedMap = new Map<string, RevokedTokenRecord>();
+  for (const rt of [...(remote.revokedTokens || []), ...(local.revokedTokens || [])]) {
+    if (rt?.jti && rt.exp > nowSec) revokedMap.set(rt.jti, rt);
+  }
+
+  const workspaces = mergeById(local.workspaces, remote.workspaces, (w) => parseIsoMs(w.createdAt));
+
+  const isParentDeleted = (meetingId?: string, lectureId?: string, id?: string) =>
+    Boolean(
+      (id && deletedSet.has(id)) ||
+      (meetingId && deletedSet.has(meetingId)) ||
+      (lectureId && deletedSet.has(lectureId)),
+    );
+
+  const actionItems = mergeById(
+    local.actionItems,
+    remote.actionItems,
+    (a) => parseIsoMs(a.updatedAt || a.createdAt) + (a.completed ? 1 : 0),
+    (a) => isParentDeleted(a.meetingId, a.lectureId, a.id),
+  );
+
+  const quizzes = mergeById(
+    local.quizzes,
+    remote.quizzes,
+    (q) => parseIsoMs(q.createdAt) + (q.attemptsCount || 0),
+    (q) => isParentDeleted(q.meetingId, q.lectureId, q.id),
+  );
+
+  const quizAttempts = mergeById(
+    local.quizAttempts,
+    remote.quizAttempts,
+    (a) => parseIsoMs(a.submittedAt),
+    (a) => Boolean(a.lectureId && deletedSet.has(a.lectureId)),
+  );
+
+  const flashcards = mergeById(
+    local.flashcards,
+    remote.flashcards,
+    (f) => parseIsoMs(f.createdAt) + (f.reviewCount || 0) + (f.mastered ? 1 : 0),
+    (f) =>
+      isParentDeleted(f.meetingId, f.lectureId, f.id) ||
+      Boolean(f.deckId && deletedSet.has(f.deckId.replace(/^deck_/, ""))),
+  );
+
+  const mindMaps = mergeById(
+    local.mindMaps,
+    remote.mindMaps,
+    (m) => parseIsoMs(m.createdAt),
+    (m) => isParentDeleted(m.meetingId, m.lectureId, m.id),
+  );
+
+  const chatMessages = mergeById(
+    local.chatMessages,
+    remote.chatMessages,
+    (m) => parseIsoMs(m.createdAt),
+    (m) => {
+      if (m.resourceId && deletedSet.has(m.resourceId)) return true;
+      const msgMs = parseIsoMs(m.createdAt);
+      const allCutoff = chatClearCutoffs.get(`${m.userId}|all`) || 0;
+      if (allCutoff > 0 && msgMs <= allCutoff) return true;
+      const scopeKey = m.resourceId ? `${m.userId}|${m.resourceId}` : `${m.userId}|general`;
+      const scopeCutoff = chatClearCutoffs.get(scopeKey) || 0;
+      return scopeCutoff > 0 && msgMs <= scopeCutoff;
+    },
+  ).sort((a, b) => parseIsoMs(a.createdAt) - parseIsoMs(b.createdAt));
+
+  const notifications = mergeById(
+    local.notifications,
+    remote.notifications,
+    (n) => parseIsoMs(n.createdAt) + (n.read ? 1 : 0),
+  )
+    .sort((a, b) => parseIsoMs(b.createdAt) - parseIsoMs(a.createdAt))
+    .slice(0, 200);
+
+  const calendarEvents = mergeById(
+    local.calendarEvents,
+    remote.calendarEvents,
+    (e) => parseIsoMs(e.date),
+    (e) => Boolean(e.referenceId && deletedSet.has(e.referenceId)),
+  );
+
+  const jobs = mergeById(
+    local.jobs,
+    remote.jobs,
+    (j) =>
+      parseIsoMs(j.updatedAt || j.createdAt) +
+      (j.status === "Completed" || j.status === "Failed" || j.status === "Cancelled" ? 2 : 0),
+    (j) => deletedSet.has(j.resourceId),
+  )
+    .sort((a, b) => parseIsoMs(b.createdAt) - parseIsoMs(a.createdAt))
+    .slice(0, 300);
+
+  const recordingSessions = mergeById(
+    local.recordingSessions,
+    remote.recordingSessions,
+    (s) => parseIsoMs(s.updatedAt || s.startedAt) + (s.segmentsCount || 0),
+    (s) => deletedSet.has(s.id),
+  );
+
+  const auditLogs = mergeById(local.auditLogs, remote.auditLogs, (a) => parseIsoMs(a.timestamp))
+    .sort((a, b) => parseIsoMs(b.timestamp) - parseIsoMs(a.timestamp))
+    .slice(0, 400);
+
+  return {
+    users,
+    authSessions,
+    passwordResetTokens,
+    revokedTokens: Array.from(revokedMap.values()),
+    workspaces,
+    meetings,
+    lectures,
+    actionItems,
+    quizzes,
+    quizAttempts,
+    flashcards,
+    mindMaps,
+    chatMessages,
+    notifications,
+    calendarEvents,
+    jobs,
+    recordingSessions,
+    deletedResourceIds: Array.from(deletedSet).slice(-1000),
+    auditLogs,
+  };
+}
+
 class DatabaseManager {
   private data: DatabaseSchema;
   private remoteHydrationPromise: Promise<void> | null = null;
   private remoteHydrated = false;
+  private lastRemoteHydratedAt = 0;
   private pendingRemoteSync: Promise<void> | null = null;
+  private remoteDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private diskFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private diskDirty = false;
+  private pgPoolPromise: Promise<PgQueryClient | null> | null = null;
+  private pgDisabledReason: string | null = null;
 
   constructor() {
     this.data = this.load();
@@ -676,6 +894,53 @@ class DatabaseManager {
         if (this.diskDirty) this.writeLocalAtomic(this.data);
       });
     }
+  }
+
+  private getPostgresConnectionString(): string {
+    if (this.pgDisabledReason) return "";
+    const url = (process.env.DATABASE_URL || process.env.POSTGRES_URL || "").trim();
+    if (!url || !/^postgres(?:ql)?:\/\//i.test(url) || url.includes("user:password@localhost")) {
+      return "";
+    }
+    return url;
+  }
+
+  private async getPgPool(): Promise<PgQueryClient | null> {
+    const connStr = this.getPostgresConnectionString();
+    if (!connStr) return null;
+    if (!this.pgPoolPromise) {
+      this.pgPoolPromise = (async () => {
+        try {
+          const pgMod = (await import("pg")) as {
+            Pool?: new (opts: Record<string, unknown>) => PgQueryClient;
+            default?: { Pool?: new (opts: Record<string, unknown>) => PgQueryClient };
+          };
+          const PoolCtor = pgMod.Pool || pgMod.default?.Pool;
+          if (!PoolCtor) return null;
+          const isLocal = /@(?:localhost|127\.0\.0\.1)(?::|\/|$)/i.test(connStr);
+          const pool = new PoolCtor({
+            connectionString: connStr,
+            max: 4,
+            connectionTimeoutMillis: 4500,
+            idleTimeoutMillis: 20000,
+            ...(isLocal ? {} : { ssl: { rejectUnauthorized: false } }),
+          });
+          await pool.query(
+            `CREATE TABLE IF NOT EXISTS meetmind_state (
+              id TEXT PRIMARY KEY,
+              payload JSONB NOT NULL,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+          );
+          return pool;
+        } catch (err) {
+          this.pgDisabledReason = err instanceof Error ? err.message : String(err);
+          console.warn("[DB] PostgreSQL initialization notice:", this.pgDisabledReason);
+          return null;
+        }
+      })();
+    }
+    return this.pgPoolPromise;
   }
 
   private getRemoteKvConfig(): { url: string; token: string } | null {
@@ -690,63 +955,103 @@ class DatabaseManager {
   }
 
   public getPersistenceStatus(): {
-    mode: "remote-kv" | "local-fs" | "ephemeral-tmp";
+    mode: "postgres" | "remote-kv" | "local-fs" | "ephemeral-tmp";
+    postgresConfigured: boolean;
     remoteKvConfigured: boolean;
     remoteKvHydrated: boolean;
     dbPath: string;
   } {
+    const hasPg = Boolean(this.getPostgresConnectionString());
     const kv = this.getRemoteKvConfig();
     const isTmp = Boolean(process.env.VERCEL) || DB_FILE.includes(path.sep + "tmp");
     return {
-      mode: kv ? "remote-kv" : isTmp ? "ephemeral-tmp" : "local-fs",
+      mode: hasPg ? "postgres" : kv ? "remote-kv" : isTmp ? "ephemeral-tmp" : "local-fs",
+      postgresConfigured: hasPg,
       remoteKvConfigured: Boolean(kv),
       remoteKvHydrated: this.remoteHydrated,
       dbPath: DB_FILE,
     };
   }
 
-  public async ensureHydrated(): Promise<void> {
-    if (this.remoteHydrated) return;
+  private async fetchRemoteSnapshot(): Promise<DatabaseSchema | null> {
+    const pgPool = await this.getPgPool();
+    if (pgPool) {
+      const res = await pgPool.query(`SELECT payload FROM meetmind_state WHERE id = $1 LIMIT 1`, [
+        "meetmind_db",
+      ]);
+      const rawPayload = res.rows[0]?.payload;
+      if (rawPayload) {
+        const parsed = (
+          typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload
+        ) as Partial<DatabaseSchema>;
+        if (Array.isArray(parsed.users) && parsed.users.length > 0) {
+          return this.ensureSchemaArrays(parsed);
+        }
+      }
+      return null;
+    }
+
     const kv = this.getRemoteKvConfig();
-    if (!kv) {
+    if (!kv) return null;
+
+    const resp = await fetch(kv.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(["GET", "meetmind_db"]),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!resp.ok) return null;
+    const payload = (await resp.json()) as { result?: unknown };
+    const raw =
+      typeof payload?.result === "string"
+        ? payload.result
+        : payload?.result && typeof payload.result === "object"
+          ? JSON.stringify(payload.result)
+          : "";
+    if (raw && raw.length > 20) {
+      const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
+      if (Array.isArray(parsed.users) && parsed.users.length > 0) {
+        return this.ensureSchemaArrays(parsed);
+      }
+    }
+    return null;
+  }
+
+  public async ensureHydrated(maxStaleMs = 1200): Promise<void> {
+    const hasPg = Boolean(this.getPostgresConnectionString());
+    const kv = this.getRemoteKvConfig();
+    if (!hasPg && !kv) {
       this.remoteHydrated = true;
+      return;
+    }
+
+    const now = Date.now();
+    if (this.remoteHydrated && now - this.lastRemoteHydratedAt <= maxStaleMs) {
       return;
     }
 
     if (!this.remoteHydrationPromise) {
       this.remoteHydrationPromise = (async () => {
         try {
-          const resp = await fetch(kv.url, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${kv.token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(["GET", "meetmind_db"]),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (!resp.ok) return;
-          const payload = (await resp.json()) as { result?: unknown };
-          const raw =
-            typeof payload?.result === "string"
-              ? payload.result
-              : payload?.result && typeof payload.result === "object"
-                ? JSON.stringify(payload.result)
-                : "";
-          if (raw && raw.length > 20) {
-            const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
-            if (Array.isArray(parsed.users) && parsed.users.length > 0) {
-              this.data = this.ensureSchemaArrays(parsed);
-              this.writeLocalAtomic(this.data);
-            }
+          const remoteSnap = await this.fetchRemoteSnapshot();
+          if (remoteSnap) {
+            this.data = this.remoteHydrated
+              ? mergeDatabaseSnapshots(this.data, remoteSnap)
+              : mergeDatabaseSnapshots(remoteSnap, this.data);
+            this.writeLocalAtomic(this.data);
           }
+          this.lastRemoteHydratedAt = Date.now();
         } catch (err) {
           console.warn(
-            "[DB] Remote KV cold-start hydration notice:",
+            "[DB] Remote state hydration notice:",
             err instanceof Error ? err.message : err,
           );
         } finally {
           this.remoteHydrated = true;
+          this.remoteHydrationPromise = null;
         }
       })();
     }
@@ -755,11 +1060,16 @@ class DatabaseManager {
   }
 
   public async flushRemoteSync(): Promise<void> {
+    if (this.remoteDebounceTimer) {
+      clearTimeout(this.remoteDebounceTimer);
+      this.remoteDebounceTimer = null;
+      this.dispatchRemoteSync(false);
+    }
     if (this.pendingRemoteSync) {
       try {
         await this.pendingRemoteSync;
       } catch {
-        // already logged inside syncRemoteKV
+        // already logged inside dispatchRemoteSync
       }
     }
   }
@@ -892,39 +1202,84 @@ class DatabaseManager {
     this.diskFlushTimer.unref?.();
   }
 
-  private syncRemoteKV(data: DatabaseSchema): void {
+  private dispatchRemoteSync(forceOverwrite: boolean): void {
+    const hasPg = Boolean(this.getPostgresConnectionString());
     const kv = this.getRemoteKvConfig();
-    if (!kv) return;
+    if (!hasPg && !kv) return;
 
-    try {
-      const serialized = JSON.stringify(data);
-      const syncPromise = fetch(kv.url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${kv.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(["SET", "meetmind_db", serialized]),
-        signal: AbortSignal.timeout(5000),
-      })
-        .then((res) => {
-          if (!res.ok) {
-            console.warn(`[DB] Remote KV sync returned HTTP ${res.status}`);
+    const prev = this.pendingRemoteSync || Promise.resolve();
+    const nextPromise = prev
+      .catch(() => {})
+      .then(async () => {
+        try {
+          let snapshotToWrite = this.data;
+          if (!forceOverwrite) {
+            const latestRemote = await this.fetchRemoteSnapshot().catch(() => null);
+            if (latestRemote) {
+              snapshotToWrite = mergeDatabaseSnapshots(this.data, latestRemote);
+              this.data = snapshotToWrite;
+            }
           }
-        })
-        .catch((err) => {
-          console.warn("[DB] Remote KV sync warning:", err instanceof Error ? err.message : err);
-        });
-      this.pendingRemoteSync = syncPromise;
-    } catch (err) {
-      console.warn(
-        "[DB] Remote KV sync dispatch failed:",
-        err instanceof Error ? err.message : err,
-      );
-    }
+          const serialized = JSON.stringify(snapshotToWrite);
+          const pgPool = await this.getPgPool();
+          if (pgPool) {
+            await pgPool.query(
+              `INSERT INTO meetmind_state (id, payload, updated_at)
+               VALUES ($1, $2::jsonb, NOW())
+               ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+              ["meetmind_db", serialized],
+            );
+            this.lastRemoteHydratedAt = Date.now();
+            return;
+          }
+          if (kv) {
+            const res = await fetch(kv.url, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${kv.token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(["SET", "meetmind_db", serialized]),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!res.ok) {
+              console.warn(`[DB] Remote KV sync returned HTTP ${res.status}`);
+            } else {
+              this.lastRemoteHydratedAt = Date.now();
+            }
+          }
+        } catch (err) {
+          console.warn("[DB] Remote sync warning:", err instanceof Error ? err.message : err);
+        }
+      });
+
+    this.pendingRemoteSync = nextPromise;
+    runInBackground(nextPromise);
   }
 
-  private saveData(data: DatabaseSchema, immediate = true) {
+  private scheduleRemoteSync(immediate: boolean, forceOverwrite = false): void {
+    const hasPg = Boolean(this.getPostgresConnectionString());
+    const kv = this.getRemoteKvConfig();
+    if (!hasPg && !kv) return;
+
+    if (immediate || forceOverwrite) {
+      if (this.remoteDebounceTimer) {
+        clearTimeout(this.remoteDebounceTimer);
+        this.remoteDebounceTimer = null;
+      }
+      this.dispatchRemoteSync(forceOverwrite);
+      return;
+    }
+
+    if (this.remoteDebounceTimer) return;
+    this.remoteDebounceTimer = setTimeout(() => {
+      this.remoteDebounceTimer = null;
+      this.dispatchRemoteSync(false);
+    }, 80);
+    this.remoteDebounceTimer.unref?.();
+  }
+
+  private saveData(data: DatabaseSchema, immediate = true, forceOverwrite = false) {
     if (immediate) {
       if (this.diskFlushTimer) {
         clearTimeout(this.diskFlushTimer);
@@ -934,7 +1289,7 @@ class DatabaseManager {
     } else {
       this.scheduleAsyncDiskFlush();
     }
-    this.syncRemoteKV(data);
+    this.scheduleRemoteSync(immediate, forceOverwrite);
   }
 
   public get<K extends keyof DatabaseSchema>(key: K): DatabaseSchema[K] {
@@ -946,7 +1301,7 @@ class DatabaseManager {
     updater: (current: DatabaseSchema[K]) => DatabaseSchema[K],
   ): DatabaseSchema[K] {
     this.data[key] = updater(this.data[key]);
-    // High-frequency non-destructive keys (jobs progress, auditLogs, notifications) coalesce asynchronously
+    // High-frequency non-destructive keys (jobs progress, auditLogs) coalesce asynchronously
     // so rapid progress updates never stall the Node event loop.
     const immediate = key !== "jobs" && key !== "auditLogs";
     this.saveData(this.data, immediate);
@@ -964,13 +1319,13 @@ class DatabaseManager {
   public resetData(): DatabaseSchema {
     const clean = getInitialData();
     this.data = clean;
-    this.saveData(clean);
+    this.saveData(clean, true, true);
     return clean;
   }
 
   public restoreData(backup: DatabaseSchema): DatabaseSchema {
     this.data = backup;
-    this.saveData(backup);
+    this.saveData(backup, true, true);
     return backup;
   }
 }

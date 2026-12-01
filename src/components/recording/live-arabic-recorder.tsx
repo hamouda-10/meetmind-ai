@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Mic,
   Square,
@@ -399,13 +399,22 @@ export function LiveArabicRecorder({
     toast.success(isArabic ? "تم تحديث النص" : "Transcript updated");
   };
 
-  const filteredSegments = segments.filter((seg) => {
-    if (!searchQuery.trim()) return true;
-    return (
-      seg.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      seg.speaker.toLowerCase().includes(searchQuery.toLowerCase())
+  const [showAllLiveSegments, setShowAllLiveSegments] = useState(false);
+
+  const filteredSegments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return segments;
+    return segments.filter(
+      (seg) => seg.text.toLowerCase().includes(q) || seg.speaker.toLowerCase().includes(q),
     );
-  });
+  }, [segments, searchQuery]);
+
+  const visibleSegments = useMemo(() => {
+    if (searchQuery.trim() || showAllLiveSegments || filteredSegments.length <= 120) {
+      return filteredSegments;
+    }
+    return filteredSegments.slice(-120);
+  }, [filteredSegments, searchQuery, showAllLiveSegments]);
 
   const handleDialogOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -992,18 +1001,34 @@ export function LiveArabicRecorder({
             </div>
           )}
 
+          {filteredSegments.length > visibleSegments.length && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowAllLiveSegments(true)}
+                className="h-7 text-[11px] cursor-pointer"
+              >
+                {isArabic
+                  ? `عرض المقاطع السابقة (${filteredSegments.length - visibleSegments.length})`
+                  : `Show ${filteredSegments.length - visibleSegments.length} earlier segments`}
+              </Button>
+            </div>
+          )}
+
           {/* Mode 1: Unified Continuous Text (Default) */}
-          {viewMode === "continuous" && (filteredSegments.length > 0 || interimText) && (
+          {viewMode === "continuous" && (visibleSegments.length > 0 || interimText) && (
             <div
               className={`p-3 bg-secondary/15 rounded-xl border border-border/40 ${isRtl ? "text-right" : "text-left"} leading-loose select-text text-sm md:text-base font-sans font-medium text-foreground/90`}
             >
-              {filteredSegments.map((seg, idx) => (
+              {visibleSegments.map((seg, idx) => (
                 <span key={seg.id} className="inline">
                   <span className="inline-flex items-center gap-1 mx-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border border-border/50 bg-secondary/70 text-primary align-baseline select-none">
                     [{formatTimer(seg.startTime)}]
                   </span>
                   <span>{seg.text}</span>
-                  {idx < filteredSegments.length - 1 ? " " : ""}
+                  {idx < visibleSegments.length - 1 ? " " : ""}
                 </span>
               ))}
 
@@ -1020,7 +1045,7 @@ export function LiveArabicRecorder({
           {/* Mode 2: Detailed Speaker Segments */}
           {viewMode === "cards" && (
             <div className="space-y-3">
-              {filteredSegments.map((seg) => {
+              {visibleSegments.map((seg) => {
                 const isEditing = editingSegId === seg.id;
                 return (
                   <div

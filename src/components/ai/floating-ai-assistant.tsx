@@ -586,6 +586,8 @@ export function FloatingAIAssistant() {
   const [geniePhase, setGeniePhase] = useState<"idle" | "opening" | "closing">("idle");
   const [fabCoords, setFabCoords] = useState<{ x: number; y: number } | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const sendingLockRef = useRef(false);
+  const warmupFiredRef = useRef(false);
   const isNearBottomRef = useRef(true);
 
   const { data: meetings = [] } = useQuery<Meeting[]>({
@@ -655,7 +657,8 @@ export function FloatingAIAssistant() {
   }, [locationSearchStr]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || warmupFiredRef.current) return;
+    warmupFiredRef.current = true;
     void api.warmupAi().catch(() => {});
   }, [open]);
 
@@ -853,6 +856,7 @@ export function FloatingAIAssistant() {
   };
 
   const handleStopStreaming = () => {
+    sendingLockRef.current = false;
     if (streamAbortRef.current) {
       streamAbortRef.current.abort();
       streamAbortRef.current = null;
@@ -875,7 +879,8 @@ export function FloatingAIAssistant() {
 
   const handleSend = async (questionText?: string) => {
     const q = (questionText || input).trim();
-    if (!q || isLoading) return;
+    if (!q || isLoading || sendingLockRef.current) return;
+    sendingLockRef.current = true;
 
     // Send prior valid turns only — never duplicate the current question `q` inside `history`
     const historyBase = messages.filter((m) => !m.error && !m.streaming && m.text.trim());
@@ -1010,6 +1015,7 @@ export function FloatingAIAssistant() {
         );
       }
     } finally {
+      sendingLockRef.current = false;
       window.clearTimeout(timeoutHandle);
       if (streamAbortRef.current === controller) {
         streamAbortRef.current = null;

@@ -261,6 +261,7 @@ export default function AIWorkspaceView() {
   const { t, isRtl } = useTranslation();
   const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const sendingLockRef = useRef(false);
   const locationSearchStr = useRouterState({ select: (r) => r.location.searchStr });
   const urlId = useMemo(
     () => new URLSearchParams(locationSearchStr || "").get("id")?.trim() || "",
@@ -318,13 +319,12 @@ export default function AIWorkspaceView() {
     matchedResource ||
     (requestedId && (loadingMeetings || loadingLectures) ? undefined : allResources[0]);
 
-  // Load persisted Q&A history for the active resource
+  // Load persisted Q&A history for the active resource (or general scope when none selected)
   useEffect(() => {
     let cancelled = false;
     const resourceId = currentResource?.id;
-    if (!resourceId) return;
     api
-      .getChatHistory({ resourceId })
+      .getChatHistory(resourceId ? { resourceId } : { scope: "general" })
       .then((records) => {
         if (cancelled) return;
         // Records arrive chronological (role: "user" | "assistant") — pair each user question with its assistant answer
@@ -379,6 +379,7 @@ export default function AIWorkspaceView() {
   };
 
   const handleStopStream = () => {
+    sendingLockRef.current = false;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setIsStreaming(false);
@@ -390,7 +391,9 @@ export default function AIWorkspaceView() {
   const handleClearChat = async () => {
     handleStopStream();
     try {
-      await api.clearChatHistory({ resourceId: currentResource?.id });
+      await api.clearChatHistory(
+        currentResource?.id ? { resourceId: currentResource.id } : { scope: "general" },
+      );
       setChatLog([]);
       toast.success(isRtl ? "تم مسح سجل المحادثة" : "Chat history cleared");
     } catch {
@@ -400,7 +403,8 @@ export default function AIWorkspaceView() {
 
   const askStreaming = async (askedQuestion: string) => {
     const trimmed = askedQuestion.trim();
-    if (!trimmed || isStreaming) return;
+    if (!trimmed || isStreaming || sendingLockRef.current) return;
+    sendingLockRef.current = true;
 
     abortControllerRef.current?.abort();
     const controller = new AbortController();
@@ -499,6 +503,7 @@ export default function AIWorkspaceView() {
         toast.error(errMsg);
       }
     } finally {
+      sendingLockRef.current = false;
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
       }

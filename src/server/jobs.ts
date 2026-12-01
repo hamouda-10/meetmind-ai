@@ -28,7 +28,7 @@ try {
 
 import { ThinkingLevel } from "@google/genai";
 import { db, JobRecord, TranscriptSegment } from "./db";
-import { transcribeAudioWithLocalWhisper } from "./whisper-asr";
+import { getAsrEngineStatus, transcribeAudioWithLocalWhisper } from "./whisper-asr";
 import {
   extractHighlightsFromSegments,
   extractKeywordsWithFrequency,
@@ -54,6 +54,7 @@ import {
 import { getChunksDir, inspectMediaContainerSignature } from "./storage";
 import { notifySync } from "./sync";
 import {
+  checkAssemblyAiTranscriptOnce,
   computeSpeakerBreakdown,
   getConfiguredAssemblyAiSpeechModels,
   isAssemblyAiConfigured,
@@ -82,6 +83,7 @@ import {
   getCachedTranscriptByAudioHash,
   setCachedTranscriptByAudioHash,
 } from "./pipeline-cache";
+import { runInBackground } from "./vercel-background";
 
 const TEXT_MODEL = "gemini-3.5-flash";
 
@@ -1292,18 +1294,31 @@ async function persistN8nWorkflowResult(params: {
       ...items.filter((i) =>
         resourceType === "meeting" ? i.meetingId !== resourceId : i.lectureId !== resourceId,
       ),
-      ...analysis.actionItems.map((t, idx) => ({
-        id: `task_n8n_${jobId}_${idx + 1}`,
-        userId,
-        ...(resourceType === "meeting" ? { meetingId: resourceId } : { lectureId: resourceId }),
-        title: t.title,
-        ownerName: t.ownerName || "Not specified",
-        dueDate: t.dueDate,
-        deadlineText: t.dueDate || "Not specified",
-        priority: t.priority || "medium",
-        completed: false,
-        createdAt: now,
-      })),
+      ...analysis.actionItems.map((t, idx) => {
+        const cleanOwner =
+          t.ownerName && t.ownerName !== "Not specified" && t.ownerName !== "null"
+            ? t.ownerName.trim()
+            : null;
+        const cleanDue =
+          t.dueDate && t.dueDate !== "Not specified" && t.dueDate !== "null"
+            ? t.dueDate.trim()
+            : null;
+        return {
+          id: `task_n8n_${jobId}_${idx + 1}`,
+          userId,
+          ...(resourceType === "meeting" ? { meetingId: resourceId } : { lectureId: resourceId }),
+          title: t.title,
+          ownerName: cleanOwner || "Not specified",
+          responsiblePerson: cleanOwner,
+          dueDate: cleanDue || undefined,
+          deadline: cleanDue,
+          deadlineText: cleanDue || "Not specified",
+          priority: t.priority || "medium",
+          status: "pending" as const,
+          completed: false,
+          createdAt: now,
+        };
+      }),
     ]);
   }
 
@@ -1422,6 +1437,14 @@ function markStageLedger(
   }
 }
 
+const inFlightJobIds = new Set<string>();
+const resumingJobIds = new Set<string>();
+const lastRemotePollAtByJob = new Map<string, number>();
+
+export function isJobActiveInCurrentProcess(jobId: string): boolean {
+  return inFlightJobIds.has(jobId) || resumingJobIds.has(jobId);
+}
+
 export async function processRecordingJob(
   jobId: string,
   resourceType: "meeting" | "lecture",
@@ -1431,6 +1454,15 @@ export async function processRecordingJob(
   language = "auto",
   preValidated?: PreValidatedMediaMeta,
 ) {
+  if (inFlightJobIds.has(jobId)) {
+    return;
+  }
+  const existingCheck = db.get("jobs").find((j) => j.id === jobId);
+  if (existingCheck?.status === "Completed" || existingCheck?.status === "Cancelled") {
+    return;
+  }
+  inFlightJobIds.add(jobId);
+
   const jobStartedAt = Date.now();
   const jobChunkDir = path.join(CHUNKS_BASE_DIR, `job_${jobId}`);
   const normalizedAudioPath = path.join(CHUNKS_BASE_DIR, `norm_${jobId}.wav`);
@@ -2026,6 +2058,12 @@ export async function processRecordingJob(
     logStageTiming(correlationId, "TRANSCRIPTION_START", Date.now() - jobStartedAt, {
       provider: usingAssemblyAi ? "assemblyai" : "whisper-local",
     });
+    logObservabilityEvent("info", "TRANSCRIPTION_START", {
+      correlationId,
+      jobId,
+      recordingId: resourceId,
+      provider: usingAssemblyAi ? "assemblyai" : "whisper-local",
+    });
     logObservabilityEvent("info", "transcription_started", {
       correlationId,
       jobId,
@@ -2056,7 +2094,10 @@ export async function processRecordingJob(
     let resolvedAverageConfidence: number | undefined;
     let resolvedSpeakerBreakdown: AssemblyAiSpeakerStat[] | undefined;
     const isMeeting = resourceType === "meeting";
-    const hasNormalizedWav = needsNormalizedDiskWav && fs.existsSync(normalizedAudioPath);
+    const hasNormalizedWav = needsNormalizedWavCheck();
+    function needsNormalizedWavCheck(): boolean {
+      return needsNormalizedDiskWav && fs.existsSync(normalizedAudioPath);
+    }
     const activeAudioFile = hasNormalizedWav ? normalizedAudioPath : sourceAudioPath;
     const activeStat = fs.statSync(activeAudioFile);
 
@@ -2079,7 +2120,49 @@ export async function processRecordingJob(
           durationSecondsHint: probe.durationSeconds,
           jobId,
           correlationId,
+          onTranscriptSubmitted: (tid) => {
+            resolvedTranscriptId = tid;
+            updateJob(jobId, {
+              transcriptId: tid,
+              transcriptionProvider: "assemblyai",
+            });
+            const tsSubmitted = new Date().toISOString();
+            if (resourceType === "meeting") {
+              db.update("meetings", (list) =>
+                list.map((m) =>
+                  m.id === resourceId
+                    ? {
+                        ...m,
+                        transcriptId: tid,
+                        transcriptionProvider: "assemblyai",
+                        updatedAt: tsSubmitted,
+                      }
+                    : m,
+                ),
+              );
+            } else {
+              db.update("lectures", (list) =>
+                list.map((l) =>
+                  l.id === resourceId
+                    ? {
+                        ...l,
+                        transcriptId: tid,
+                        transcriptionProvider: "assemblyai",
+                        updatedAt: tsSubmitted,
+                      }
+                    : l,
+                ),
+              );
+            }
+          },
           onProgress: (pct, stageLabel) => {
+            logObservabilityEvent("info", "TRANSCRIPTION_PROGRESS", {
+              correlationId,
+              jobId,
+              recordingId: resourceId,
+              progressPercent: pct,
+              stage: stageLabel,
+            });
             updateJob(jobId, {
               status: "Transcribing",
               stage: stageLabel,
@@ -2348,9 +2431,16 @@ export async function processRecordingJob(
 
     // 3c. Built-in Real Multilingual Whisper ONNX ASR (@huggingface/transformers + FFmpeg)
     // Primary zero-API-key speech-to-text engine with real-time DB streaming of partial segments
+    // (Skipped on Vercel serverless unless local ONNX weights are explicitly cached on disk)
     let localWhisperSilent = false;
     let localWhisperError: string | undefined;
-    if (segments.length === 0) {
+    const canRunLocalWhisper = !process.env.VERCEL || getAsrEngineStatus().cachedOnDisk;
+    if (segments.length === 0 && !canRunLocalWhisper) {
+      localWhisperError =
+        assemblyAiErrorMsg ||
+        "Cloud transcription requires ASSEMBLYAI_API_KEY in serverless production environments.";
+    }
+    if (segments.length === 0 && canRunLocalWhisper) {
       updateJob(jobId, {
         status: "Transcribing",
         stage: "Transcribing",
@@ -2462,8 +2552,8 @@ export async function processRecordingJob(
       }
     }
 
-    // 3d. Local Python faster-whisper CLI engine (optional secondary fallback when local ONNX Whisper could not run)
-    if (segments.length === 0 && !localWhisperSilent) {
+    // 3d. Local Python faster-whisper CLI engine (optional secondary fallback on non-serverless hosts)
+    if (segments.length === 0 && !localWhisperSilent && !process.env.VERCEL) {
       try {
         const pyBin = process.platform === "win32" ? "python" : "python3";
         const pyArgs = [
@@ -2519,10 +2609,16 @@ export async function processRecordingJob(
         geminiError: geminiErrorMsg?.slice(0, 240),
       });
       const detail =
-        localWhisperError ||
         assemblyAiErrorMsg ||
+        localWhisperError ||
         geminiErrorMsg ||
         "All speech-to-text engines failed to extract speech from this audio file.";
+      logObservabilityEvent("error", "TRANSCRIPTION_ERROR", {
+        correlationId,
+        jobId,
+        recordingId: resourceId,
+        error: detail.slice(0, 280),
+      });
       throw new Error(`Real speech-to-text transcription failed: ${detail}`);
     }
 
@@ -2532,6 +2628,14 @@ export async function processRecordingJob(
     if (typeof timings.transcriptionMs !== "number") {
       timings.transcriptionMs = Date.now() - directTranscriptionStart;
     }
+    logObservabilityEvent("info", "TRANSCRIPTION_COMPLETE", {
+      correlationId,
+      jobId,
+      recordingId: resourceId,
+      provider: resolvedTranscriptionProvider,
+      segmentsCount: segments.length,
+      durationMs: timings.transcriptionMs,
+    });
     const finalArtifacts =
       rawTranscriptText && rawSegments.length > 0
         ? {
@@ -2827,16 +2931,22 @@ export async function processRecordingJob(
         failureCategory: category,
         errorMessage: `Temporary error, retrying automatically: ${errMessage}`,
       });
-      setTimeout(() => {
-        void processRecordingJob(
-          jobId,
-          resourceType,
-          resourceId,
-          filePath,
-          originalFilename,
-          language,
-        );
-      }, backoffMs);
+      runInBackground(
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            processRecordingJob(
+              jobId,
+              resourceType,
+              resourceId,
+              filePath,
+              originalFilename,
+              language,
+            )
+              .catch(() => {})
+              .finally(() => resolve());
+          }, backoffMs);
+        }),
+      );
       return;
     }
 
@@ -2860,6 +2970,7 @@ export async function processRecordingJob(
     }
     notifySync({ type: "ProcessingFailed", id: resourceId, jobId });
   } finally {
+    inFlightJobIds.delete(jobId);
     try {
       if (fs.existsSync(jobChunkDir)) fs.rmSync(jobChunkDir, { recursive: true, force: true });
       if (fs.existsSync(normalizedAudioPath)) fs.unlinkSync(normalizedAudioPath);
@@ -2944,6 +3055,21 @@ export async function retryJob(jobId: string): Promise<JobRecord> {
     }
   }
 
+  if ((!filePath || !fs.existsSync(filePath)) && job.transcriptId && isAssemblyAiConfigured()) {
+    cancelledJobs.delete(jobId);
+    updateJob(jobId, {
+      status: "Transcribing",
+      stage: "ResumingAssemblyAI",
+      progressPercent: 45,
+      retryCount: 0,
+      failureCategory: undefined,
+      failureTimestamp: undefined,
+      errorMessage: undefined,
+    });
+    runInBackground(advanceServerlessJobIfNeeded(job.id, true));
+    return db.get("jobs").find((j) => j.id === jobId)!;
+  }
+
   if (!filePath || !fs.existsSync(filePath)) {
     throw new Error("Original audio recording file is no longer available on disk for retry.");
   }
@@ -2969,18 +3095,261 @@ export async function retryJob(jobId: string): Promise<JobRecord> {
     );
   }
 
-  setTimeout(() => {
-    void processRecordingJob(
+  runInBackground(
+    processRecordingJob(
       job.id,
       job.resourceType,
       job.resourceId,
-      filePath!,
+      filePath,
       job.originalFilename || job.fileName,
       job.language || "auto",
-    );
-  }, 50);
+    ),
+  );
 
   return db.get("jobs").find((j) => j.id === jobId)!;
+}
+
+/**
+ * Stateless cloud job advancer for Vercel Serverless & multi-instance deployments.
+ * If an upload Lambda froze after submitting `transcriptId` to AssemblyAI (or mid-analysis),
+ * subsequent status polls or webhooks seamlessly advance the job to `Completed`.
+ */
+export async function advanceServerlessJobIfNeeded(
+  lookupId: string,
+  bypassCooldown = false,
+): Promise<void> {
+  const job = db
+    .get("jobs")
+    .find(
+      (j) =>
+        (j.id === lookupId || j.resourceId === lookupId || j.transcriptId === lookupId) &&
+        j.status !== "Completed" &&
+        j.status !== "Failed" &&
+        j.status !== "Cancelled",
+    );
+  if (!job) return;
+  if (inFlightJobIds.has(job.id) || resumingJobIds.has(job.id)) return;
+
+  const nowMs = Date.now();
+  const lastPoll = lastRemotePollAtByJob.get(job.id) || 0;
+  if (!bypassCooldown && nowMs - lastPoll < 2500) {
+    return;
+  }
+  lastRemotePollAtByJob.set(job.id, nowMs);
+
+  const rec =
+    job.resourceType === "meeting"
+      ? db.get("meetings").find((m) => m.id === job.resourceId)
+      : db.get("lectures").find((l) => l.id === job.resourceId);
+
+  // Case 1: Verified transcript segments already saved, but analysis stalled > 45s across instances
+  const updatedMs = Date.parse(job.updatedAt || job.createdAt || "") || 0;
+  if (
+    (job.status === "Analyzing" || job.status === "Generating Results") &&
+    rec &&
+    Array.isArray(rec.segments) &&
+    rec.segments.length > 0 &&
+    rec.transcriptStatus === "final_verified" &&
+    nowMs - updatedMs > 45_000
+  ) {
+    resumingJobIds.add(job.id);
+    runInBackground(
+      (async () => {
+        try {
+          const courseCode =
+            job.resourceType === "lecture"
+              ? db.get("lectures").find((l) => l.id === job.resourceId)?.courseCode
+              : undefined;
+          const res = await runUnifiedPostTranscriptionPipeline({
+            resourceType: job.resourceType,
+            resourceId: job.resourceId,
+            title: rec.title || job.fileName,
+            courseCode,
+            language: rec.language || job.language || "auto",
+            appLanguage: job.appLanguage,
+            durationSeconds: rec.durationSeconds || 10,
+            segments: rec.segments,
+            rawSegments: rec.rawSegments,
+            rawTranscript: rec.rawTranscript,
+            processedTranscript: rec.processedTranscript,
+            userId: job.userId || "usr_admin",
+            jobId: job.id,
+            correlationId: job.correlationId,
+            transcriptId: job.transcriptId,
+            transcriptionProvider:
+              (job.transcriptionProvider as
+                "n8n" | "assemblyai" | "gemini" | "whisper-local" | "live" | undefined) ||
+              "assemblyai",
+          });
+          updateJob(job.id, {
+            status: "Completed",
+            stage: "Completed",
+            progressPercent: 100,
+            retryable: false,
+            errorMessage: res.analysisError,
+          });
+          await db.flushRemoteSync();
+        } catch (err) {
+          updateJob(job.id, {
+            status: "Failed",
+            stage: "Failed",
+            retryable: true,
+            errorMessage: err instanceof Error ? err.message : String(err),
+          });
+          await db.flushRemoteSync();
+        } finally {
+          resumingJobIds.delete(job.id);
+        }
+      })(),
+    );
+    return;
+  }
+
+  // Case 2: AssemblyAI `transcriptId` exists and job is not running in this process
+  const transcriptId = job.transcriptId || rec?.transcriptId;
+  if (!transcriptId || !isAssemblyAiConfigured()) return;
+
+  resumingJobIds.add(job.id);
+  try {
+    const check = await checkAssemblyAiTranscriptOnce({
+      transcriptId,
+      resourceType: job.resourceType,
+      language: job.language,
+      jobId: job.id,
+    });
+
+    if (check.status === "queued" || check.status === "processing") {
+      updateJob(job.id, {
+        status: "Transcribing",
+        stage: `Transcribing via AssemblyAI (${check.status})...`,
+        currentOperation: `Transcribing via AssemblyAI (${check.status})...`,
+        progressPercent: Math.min(68, Math.max(job.progressPercent || 46, 52)),
+      });
+      resumingJobIds.delete(job.id);
+      return;
+    }
+
+    if (check.status === "error") {
+      updateJob(job.id, {
+        status: "Failed",
+        stage: "Failed",
+        retryable: true,
+        failureCategory: "AssemblyAiTranscriptionError",
+        failureTimestamp: new Date().toISOString(),
+        errorMessage: check.error,
+      });
+      if (job.resourceType === "meeting") {
+        db.update("meetings", (list) =>
+          list.map((m) => (m.id === job.resourceId ? { ...m, status: "Failed" } : m)),
+        );
+      } else {
+        db.update("lectures", (list) =>
+          list.map((l) => (l.id === job.resourceId ? { ...l, status: "Failed" } : l)),
+        );
+      }
+      resumingJobIds.delete(job.id);
+      await db.flushRemoteSync();
+      return;
+    }
+
+    // Completed! Persist transcript immediately and run post-transcription AI analysis in background
+    if (check.status !== "completed") {
+      resumingJobIds.delete(job.id);
+      return;
+    }
+    const aaiRes = check.result;
+    updateJob(job.id, {
+      status: "Analyzing",
+      stage: "AIAnalysis",
+      progressPercent: 76,
+      transcriptId: aaiRes.transcriptId,
+      transcriptionProvider: "assemblyai",
+      asrModel: aaiRes.speechModel,
+      languageConfig: aaiRes.languageConfig,
+      detectedLanguage: aaiRes.detectedLanguage,
+      averageConfidence: aaiRes.averageConfidence,
+      segmentsReceived: aaiRes.segments.length,
+      transcriptStatus: "final_verified",
+    });
+
+    runInBackground(
+      (async () => {
+        try {
+          const courseCode =
+            job.resourceType === "lecture"
+              ? db.get("lectures").find((l) => l.id === job.resourceId)?.courseCode
+              : undefined;
+          const pipelineRes = await runUnifiedPostTranscriptionPipeline({
+            resourceType: job.resourceType,
+            resourceId: job.resourceId,
+            title: rec?.title || job.fileName,
+            courseCode,
+            language: aaiRes.detectedLanguage || job.language || "auto",
+            appLanguage: job.appLanguage,
+            durationSeconds: aaiRes.durationSeconds,
+            segments: aaiRes.segments,
+            rawSegments: aaiRes.rawSegments,
+            rawTranscript: aaiRes.rawTranscript,
+            processedTranscript: aaiRes.processedTranscript,
+            asrModel: aaiRes.speechModel,
+            languageConfig: aaiRes.languageConfig,
+            diarizationEnabled: aaiRes.speakerLabelsEnabled,
+            averageConfidence: aaiRes.averageConfidence,
+            userId: job.userId || "usr_admin",
+            jobId: job.id,
+            correlationId: job.correlationId,
+            transcriptId: aaiRes.transcriptId,
+            transcriptionProvider: "assemblyai",
+            speakerBreakdown: aaiRes.speakerBreakdown,
+          });
+          updateJob(job.id, {
+            status: "Completed",
+            stage: "Completed",
+            progressPercent: 100,
+            retryable: false,
+            errorMessage: pipelineRes.analysisError,
+            milestones: {
+              uploadComplete: true,
+              audioValidated: true,
+              transcriptionStarted: true,
+              transcriptionCompleted: true,
+              transcriptSaved: true,
+              analysisStarted: true,
+              summaryReady: Boolean(pipelineRes.summary),
+              keywordsReady: pipelineRes.keywordsCount > 0,
+              tasksReady: pipelineRes.tasksCount > 0,
+              quizReady: pipelineRes.quizQuestionsCount > 0,
+              flashcardsReady: pipelineRes.flashcardsCount > 0,
+              databaseSaved: true,
+              completed: true,
+            },
+          });
+          notifySync({
+            type: "ProcessingCompleted",
+            userId: job.userId || "usr_admin",
+            id: job.resourceId,
+            resourceId: job.resourceId,
+            resourceType: job.resourceType,
+            jobId: job.id,
+            progress: 100,
+          });
+          await db.flushRemoteSync();
+        } catch (err) {
+          updateJob(job.id, {
+            status: "Failed",
+            stage: "Failed",
+            retryable: true,
+            errorMessage: err instanceof Error ? err.message : String(err),
+          });
+          await db.flushRemoteSync();
+        } finally {
+          resumingJobIds.delete(job.id);
+        }
+      })(),
+    );
+  } catch {
+    resumingJobIds.delete(job.id);
+  }
 }
 
 let recoveryRan = false;
@@ -2994,21 +3363,38 @@ export function recoverInterruptedJobs() {
   );
   const nowMs = Date.now();
   const MAX_AUTO_RESUME_AGE_MS = 5 * 60 * 1000;
+  const MAX_CLOUD_TRANSCRIPT_AGE_MS = 30 * 60 * 1000;
 
   for (const job of interrupted) {
+    if (inFlightJobIds.has(job.id) || resumingJobIds.has(job.id)) {
+      continue;
+    }
     const lastTouchMs = Date.parse(job.updatedAt || job.createdAt || "") || 0;
     const isFresh = lastTouchMs > 0 && nowMs - lastTouchMs <= MAX_AUTO_RESUME_AGE_MS;
+    const isCloudResumable =
+      Boolean(job.transcriptId && isAssemblyAiConfigured()) &&
+      lastTouchMs > 0 &&
+      nowMs - lastTouchMs <= MAX_CLOUD_TRANSCRIPT_AGE_MS;
+
     if (isFresh && job.filePath && fs.existsSync(job.filePath)) {
-      setTimeout(() => {
-        void processRecordingJob(
-          job.id,
-          job.resourceType,
-          job.resourceId,
-          job.filePath!,
-          job.originalFilename || job.fileName,
-          job.language || "auto",
-        );
-      }, 250);
+      runInBackground(
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            processRecordingJob(
+              job.id,
+              job.resourceType,
+              job.resourceId,
+              job.filePath!,
+              job.originalFilename || job.fileName,
+              job.language || "auto",
+            )
+              .catch(() => {})
+              .finally(() => resolve());
+          }, 250);
+        }),
+      );
+    } else if (isCloudResumable) {
+      runInBackground(advanceServerlessJobIfNeeded(job.id, true));
     } else {
       const hasFile = Boolean(job.filePath && fs.existsSync(job.filePath));
       updateJob(job.id, {
@@ -3312,6 +3698,13 @@ export async function runUnifiedPostTranscriptionPipeline(
     progressPercent: 76,
     currentOperation: "Generating keywords, summary, action items, quiz & flashcards...",
     currentOperationAr: "جاري توليد الكلمات المفتاحية والملخص والمهام والاختبار والبطاقات...",
+  });
+  logObservabilityEvent("info", "ANALYSIS_START", {
+    correlationId,
+    jobId,
+    recordingId: resourceId,
+    resourceType,
+    segmentsCount: segments.length,
   });
   logObservabilityEvent("info", "ai_analysis_started", {
     correlationId,
@@ -3734,12 +4127,24 @@ export async function runUnifiedPostTranscriptionPipeline(
             withStageTimeout(
               async () => {
                 const t0 = Date.now();
+                logObservabilityEvent("info", "QUIZ_START", {
+                  correlationId,
+                  jobId,
+                  recordingId: resourceId,
+                });
                 const res = await generateAiQuiz(title, segments, undefined, courseCode, {
                   appLanguage,
                   transcriptLanguage,
                   fastFallback: true,
                 });
                 const durMs = Math.max(1, Date.now() - t0);
+                logObservabilityEvent("info", "QUIZ_COMPLETE", {
+                  correlationId,
+                  jobId,
+                  recordingId: resourceId,
+                  questionsCount: res.questions.length,
+                  durationMs: durMs,
+                });
                 if (sharedTimings) sharedTimings.quizMs = durMs;
                 markStageLedger(
                   stageLedger,
@@ -4029,6 +4434,25 @@ export async function runUnifiedPostTranscriptionPipeline(
     progressPercent: 96,
     progressiveTasksCount: combinedTasks.length,
   });
+  if (analysisStatus === "Completed") {
+    logObservabilityEvent("info", "ANALYSIS_COMPLETE", {
+      correlationId,
+      jobId,
+      recordingId: resourceId,
+      quizQuestionsCount: generatedQuiz?.questions.length || 0,
+      flashcardsCount: generatedCards.length,
+      tasksCount: combinedTasks.length,
+      durationMs: geminiAnalysisMs,
+    });
+  } else {
+    logObservabilityEvent("error", "ANALYSIS_ERROR", {
+      correlationId,
+      jobId,
+      recordingId: resourceId,
+      analysisStatus,
+      error: analysisError?.slice(0, 240),
+    });
+  }
   logObservabilityEvent("info", "ai_analysis_completed", {
     correlationId,
     jobId,
@@ -4113,10 +4537,13 @@ export async function runUnifiedPostTranscriptionPipeline(
           meetingId: resourceId,
           title: t.title,
           ownerName: t.ownerName,
+          responsiblePerson: t.ownerName === "Not specified" ? null : t.ownerName,
+          deadline: t.dueDate ?? null,
           deadlineText: t.deadlineText,
           dueDate: t.dueDate,
           sourceTimestamp: t.sourceTimestamp,
           priority: t.priority,
+          status: "pending" as const,
           completed: false,
           createdAt: now,
         })),
@@ -4288,10 +4715,13 @@ export async function runUnifiedPostTranscriptionPipeline(
           lectureId: resourceId,
           title: t.title,
           ownerName: t.ownerName,
+          responsiblePerson: t.ownerName === "Not specified" ? null : t.ownerName,
+          deadline: t.dueDate ?? null,
           deadlineText: t.deadlineText,
           dueDate: t.dueDate,
           sourceTimestamp: t.sourceTimestamp,
           priority: t.priority,
+          status: "pending" as const,
           completed: false,
           createdAt: now,
         })),

@@ -650,6 +650,7 @@ async function transcribeSingleSliceWithAssemblyAi(params: {
   withUploadSlot?: <T>(fn: () => Promise<T>) => Promise<T>;
   onStatusPoll?: (pollAttempt: number, remoteStatus: string) => void;
   onUploaded?: (uploadMs: number, bytes: number) => void;
+  onTranscriptSubmitted?: (transcriptId: string) => void;
 }): Promise<RawAssemblyAiSliceResult> {
   const startedAt = Date.now();
   let activeTranscriptId = "";
@@ -781,6 +782,7 @@ async function transcribeSingleSliceWithAssemblyAi(params: {
       );
     }
     activeTranscriptId = transcriptId;
+    params.onTranscriptSubmitted?.(transcriptId);
 
     const webhookWaiter = webhookUrl ? registerAssemblyAiWebhookWaiter(transcriptId) : null;
     let webhookTriggered = false;
@@ -1116,6 +1118,7 @@ export async function transcribeAudioWithAssemblyAi(params: {
   timeoutMs?: number;
   onProgress?: (percent: number, stageLabel: string) => void;
   onPartialTranscript?: (update: AssemblyAiPartialProgressUpdate) => void;
+  onTranscriptSubmitted?: (transcriptId: string) => void;
 }): Promise<AssemblyAiTranscriptionResult> {
   const apiKey = getAssemblyAiApiKey();
   if (!apiKey) {
@@ -1267,6 +1270,7 @@ export async function transcribeAudioWithAssemblyAi(params: {
               timeoutMs: overallTimeoutMs,
               fastInitialPoll: true,
               withUploadSlot,
+              onTranscriptSubmitted: idx === 0 ? params.onTranscriptSubmitted : undefined,
               onUploaded: (uMs) => {
                 uploadedSlices++;
                 if (uMs > maxUploadWallMs) maxUploadWallMs = uMs;
@@ -1447,6 +1451,7 @@ export async function transcribeAudioWithAssemblyAi(params: {
         });
         params.onProgress?.(46, "Starting AssemblyAI speaker diarization transcription...");
       },
+      onTranscriptSubmitted: params.onTranscriptSubmitted,
       onStatusPoll: (pollAttempt, remoteStatus) => {
         logStageTiming(correlationId, "TRANSCRIPTION_PROCESSING", Date.now() - startedAt, {
           pollAttempt,
@@ -1584,4 +1589,187 @@ export async function transcribeAudioWithAssemblyAi(params: {
     });
     throw err;
   }
+}
+
+/**
+ * Stateless single-shot check of an existing AssemblyAI transcript ID.
+ * Enables serverless instances (where the original /tmp upload no longer exists)
+ * to resume and finalize in-progress AssemblyAI transcriptions without stalling.
+ */
+export async function checkAssemblyAiTranscriptOnce(params: {
+  transcriptId: string;
+  resourceType: "meeting" | "lecture";
+  language?: string;
+  jobId: string;
+}): Promise<
+  | { status: "queued" | "processing" }
+  | { status: "error"; error: string }
+  | { status: "completed"; result: AssemblyAiTranscriptionResult }
+> {
+  const apiKey = getAssemblyAiApiKey();
+  const cleanId = String(params.transcriptId || "")
+    .split(",")[0]
+    ?.trim();
+  if (!apiKey || !cleanId) {
+    return { status: "processing" };
+  }
+
+  const baseUrl = getAssemblyAiBaseUrl();
+  const fetchStart = Date.now();
+  const statusRes = await fetchWithRetry(
+    `${baseUrl}/transcript/${encodeURIComponent(cleanId)}`,
+    {
+      method: "GET",
+      headers: { authorization: apiKey },
+    },
+    { timeoutMs: 12_000, maxAttempts: 2 },
+  );
+
+  const statusJson = (await statusRes.json()) as {
+    id: string;
+    status: "queued" | "processing" | "completed" | "error";
+    text?: string;
+    error?: string;
+    audio_duration?: number;
+    language_code?: string;
+    confidence?: number;
+    speech_model_used?: string;
+    speech_model?: string;
+    utterances?: AssemblyAiUtterance[];
+    words?: Array<{
+      text: string;
+      start: number;
+      end: number;
+      speaker?: string;
+      confidence?: number;
+    }>;
+  };
+  const transcriptFetchMs = Date.now() - fetchStart;
+
+  if (statusJson.status === "queued" || statusJson.status === "processing") {
+    return { status: statusJson.status };
+  }
+
+  if (statusJson.status === "error") {
+    return {
+      status: "error",
+      error: statusJson.error || "AssemblyAI failed to transcribe this audio file.",
+    };
+  }
+
+  const rawFullText = String(statusJson.text || "").trim();
+  const speechModels = getConfiguredAssemblyAiSpeechModels();
+  const speechModelLabel = speechModels.join(",");
+  const resolvedSpeechModel =
+    String(statusJson.speech_model_used || statusJson.speech_model || speechModelLabel).trim() ||
+    speechModelLabel;
+  const { configLabel: languageConfig } = mapLanguageCodeForAssemblyAi(params.language);
+  const detectedLanguage =
+    statusJson.language_code ||
+    (/[\u0600-\u06FF]/.test(rawFullText) ? "ar" : params.language || "en");
+  const rawUtterances = Array.isArray(statusJson.utterances) ? statusJson.utterances : [];
+  const rawWords = Array.isArray(statusJson.words) ? statusJson.words : [];
+  const wordConfidences = rawWords
+    .map((w) => w.confidence)
+    .filter((c): c is number => typeof c === "number" && Number.isFinite(c));
+  const uniqueRawSpeakers = new Set(
+    rawUtterances.map((u) => String(u.speaker || "").trim()).filter(Boolean),
+  );
+
+  const idPrefix = `seg_aai_${params.jobId}`;
+  let rawSegments: TranscriptSegment[] = [];
+
+  if (rawUtterances.length > 0) {
+    rawSegments = rawUtterances
+      .filter((u) => u && String(u.text || "").trim())
+      .map((u, idx) => ({
+        id: `${idPrefix}_${idx + 1}`,
+        speaker: normalizeSpeakerLabel(u.speaker, {
+          resourceType: params.resourceType,
+          uniqueSpeakerCount: uniqueRawSpeakers.size,
+        }),
+        startTime: Math.round(((u.start || 0) / 1000) * 10) / 10,
+        endTime: Math.round(((u.end || (u.start || 0) + 4000) / 1000) * 10) / 10,
+        text: String(u.text).trim(),
+        confidence:
+          typeof u.confidence === "number"
+            ? u.confidence
+            : typeof statusJson.confidence === "number"
+              ? statusJson.confidence
+              : undefined,
+        language: detectedLanguage,
+        isPartial: false,
+      }));
+  } else if (rawFullText) {
+    const sentences = rawFullText
+      .split(/(?<=[.!؟?\n])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const totalDur = Math.max(5, Number(statusJson.audio_duration) || sentences.length * 6);
+    const sliceDur = totalDur / Math.max(1, sentences.length);
+    rawSegments = sentences.map((txt, idx) => ({
+      id: `${idPrefix}_${idx + 1}`,
+      speaker: params.resourceType === "lecture" ? "Lecturer" : "Speaker 1",
+      startTime: Math.round(idx * sliceDur * 10) / 10,
+      endTime: Math.round((idx + 1) * sliceDur * 10) / 10,
+      text: txt,
+      confidence: typeof statusJson.confidence === "number" ? statusJson.confidence : undefined,
+      language: detectedLanguage,
+      isPartial: false,
+    }));
+  }
+
+  if (rawSegments.length === 0) {
+    return {
+      status: "error",
+      error: "No audible speech detected in the recording by AssemblyAI.",
+    };
+  }
+
+  const artifacts = buildTranscriptArtifacts({
+    rawFullText: rawFullText || rawSegments.map((s) => s.text).join(" "),
+    rawSegments,
+    wordConfidences,
+  });
+  const segments = artifacts.processedSegments;
+  const fullText = formatTranscriptNonDestructive(
+    rawFullText || segments.map((s) => s.text).join(" "),
+  );
+  const averageConfidence =
+    artifacts.averageConfidence ??
+    (typeof statusJson.confidence === "number"
+      ? Math.round(statusJson.confidence * 10000) / 10000
+      : undefined);
+  const durationSeconds = Math.max(
+    1,
+    Math.round(Number(statusJson.audio_duration) || segments[segments.length - 1]?.endTime || 10),
+  );
+  const speakerBreakdown = computeSpeakerBreakdown(segments);
+
+  return {
+    status: "completed",
+    result: {
+      transcriptId: cleanId,
+      rawTranscript: artifacts.rawTranscript,
+      processedTranscript: artifacts.processedTranscript,
+      fullText,
+      rawSegments: artifacts.rawSegments,
+      segments,
+      utterances: rawUtterances,
+      detectedLanguage,
+      languageConfig,
+      durationSeconds,
+      speakerBreakdown,
+      averageConfidence,
+      uploadMs: 0,
+      transcriptionMs: transcriptFetchMs,
+      pollingWaitMs: 0,
+      pollCount: 1,
+      transcriptFetchMs,
+      webhookTriggered: false,
+      speechModel: resolvedSpeechModel,
+      speakerLabelsEnabled: process.env.ASSEMBLYAI_SPEAKER_LABELS !== "false",
+      latencyMs: transcriptFetchMs,
+    },
+  };
 }

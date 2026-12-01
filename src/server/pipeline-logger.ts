@@ -18,7 +18,23 @@ export type PipelineEventName =
   | "transcript_cache_hit"
   | "analysis_cache_hit"
   | "stage_timing"
-  | "result_ready";
+  | "result_ready"
+  | "UPLOAD_START"
+  | "UPLOAD_COMPLETE"
+  | "TRANSCRIPTION_START"
+  | "TRANSCRIPTION_PROGRESS"
+  | "TRANSCRIPTION_COMPLETE"
+  | "TRANSCRIPTION_ERROR"
+  | "ANALYSIS_START"
+  | "ANALYSIS_COMPLETE"
+  | "ANALYSIS_ERROR"
+  | "QUIZ_START"
+  | "QUIZ_COMPLETE"
+  | "CHAT_START"
+  | "CHAT_PROVIDER_SELECTED"
+  | "CHAT_FIRST_TOKEN"
+  | "CHAT_COMPLETE"
+  | "CHAT_ERROR";
 
 export type CanonicalPipelineStage =
   | "UPLOAD"
@@ -103,10 +119,11 @@ export function createCorrelationId(prefix = "mm"): string {
 export function redactSensitiveText(input: unknown): string {
   return String(input ?? "")
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_GEMINI_KEY]")
-    .replace(/AQ\.[0-9A-Za-z_-]{20,}/g, "[REDACTED_API_KEY]")
+    .replace(/AQ\.[0-9A-Za-z._-]{16,}/g, "[REDACTED_API_KEY]")
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
+    .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
     .replace(
-      /(authorization|x-goog-api-key|api[_-]?key|password|secret)["']?\s*[:=]\s*["']?[^\s"',}]+/gi,
+      /(authorization|x-goog-api-key|api[_-]?key|password|jwt[_-]?secret|secret)["']?\s*[:=]\s*["']?[^\s"',}]+/gi,
       "$1=[REDACTED]",
     )
     .replace(/\b[0-9a-f]{32}\b/gi, (match) =>

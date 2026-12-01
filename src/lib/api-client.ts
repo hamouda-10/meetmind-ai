@@ -423,6 +423,9 @@ export interface Job {
   progressiveTasksCount?: number;
   progressiveQuizCount?: number;
   progressiveFlashcardsCount?: number;
+  fileName?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ProviderSecretStatus {
@@ -810,6 +813,7 @@ class ApiClient {
       try {
         const res = await fetch(resolvedUrl, {
           ...options,
+          cache: options.cache ?? "no-store",
           credentials: "include",
           headers: this.buildHeaders(options.headers, { isFormData, isBinary }),
           signal: options.signal || controller.signal,
@@ -1408,6 +1412,10 @@ class ApiClient {
     };
   }
 
+  async getJobs(): Promise<Job[]> {
+    return this.request<Job[]>("/api/v1/jobs");
+  }
+
   async cancelJob(id: string): Promise<{ success: boolean; job: Job }> {
     return this.request<{ success: boolean; job: Job }>(`/api/v1/jobs/${id}/cancel`, {
       method: "POST",
@@ -1785,6 +1793,15 @@ class ApiClient {
     let latestCitations: { speaker: string; timestamp: string; quote: string }[] = [];
     let latestEvidence = true;
 
+    let pendingPacketTokens = "";
+    const flushPacketTokens = () => {
+      if (pendingPacketTokens) {
+        const chunk = pendingPacketTokens;
+        pendingPacketTokens = "";
+        callbacks.onToken(chunk);
+      }
+    };
+
     const processEventBlock = (block: string) => {
       const lines = block.split(/\r?\n/);
       let eventType = "message";
@@ -1821,9 +1838,10 @@ class ApiClient {
         const tok = typeof parsed.token === "string" ? parsed.token : "";
         if (tok) {
           accumulated += tok;
-          callbacks.onToken(tok);
+          pendingPacketTokens += tok;
         }
       } else if (eventType === "done") {
+        flushPacketTokens();
         finalDone = {
           answer: typeof parsed.answer === "string" ? parsed.answer : accumulated,
           evidenceFound:
@@ -1842,6 +1860,7 @@ class ApiClient {
         };
         callbacks.onDone?.(finalDone);
       } else if (eventType === "error") {
+        flushPacketTokens();
         throw new Error(String(parsed.error || "AI streaming error."));
       }
     };
@@ -1856,9 +1875,11 @@ class ApiClient {
         for (const part of parts) {
           if (part.trim()) processEventBlock(part);
         }
+        flushPacketTokens();
       }
       if (buffer.trim()) {
         processEventBlock(buffer);
+        flushPacketTokens();
       }
     } finally {
       reader.releaseLock();
