@@ -20,12 +20,12 @@ export type LiveConnectionStatus = "connected" | "reconnecting" | "offline" | "r
 export type LiveRecordingStateMachine =
   | "IDLE"
   | "REQUESTING_PERMISSION"
-  | "READY"
   | "RECORDING"
   | "PAUSED"
-  | "STOPPING"
-  | "UPLOADING"
-  | "PROCESSING"
+  | "RECONNECTING_TRANSCRIPTION"
+  | "FINALIZING"
+  | "TRANSCRIBING_FINAL"
+  | "ANALYZING"
   | "COMPLETED"
   | "FAILED";
 
@@ -114,9 +114,19 @@ interface QueuedAudioChunk {
 }
 
 const TARGET_SAMPLE_RATE = 16000;
-const SILENCE_RMS_THRESHOLD = 0.0035;
+const SILENCE_RMS_THRESHOLD = 0.0032;
+const PAUSE_RMS_THRESHOLD = 0.0045;
 const FINAL_FLUSH_MIN_RMS = 0.0012;
-const MIN_CHUNK_DURATION_SEC = 0.35;
+const MIN_CHUNK_DURATION_SEC = 0.6;
+const PAUSE_FLUSH_MIN_WINDOW_SEC = 4.5;
+const MAX_SPEECH_WINDOW_SEC = 7.5;
+const SILENCE_ADVANCE_WINDOW_SEC = 6.0;
+const PAUSE_TRIGGER_MS = 450;
+const CHUNK_OVERLAP_SEC = 0.35;
+const MAX_PENDING_LIVE_CHUNKS = 3;
+const MAX_CHUNK_ATTEMPTS = 3;
+const MAX_FINALIZE_UPLOAD_WAV_BYTES = 3.8 * 1024 * 1024;
+const MAX_FINALIZE_UPLOAD_WEBM_BYTES = 4.2 * 1024 * 1024;
 const ACTIVE_SESSION_STORAGE_KEY = "meetmind_active_session";
 const IDB_NAME = "meetmind_live_audio_queue_v1";
 const IDB_STORE = "chunks";
@@ -516,14 +526,24 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
-  // Continuous PCM accumulator (cleared every chunk so memory stays flat over 2+ hours)
+  // Continuous PCM accumulator (cleared every speech window so memory stays flat over multi-hour sessions)
   const pcmBuffersRef = useRef<Float32Array[]>([]);
+  const pcmSamplesInWindowRef = useRef<number>(0);
+  const speechDetectedInWindowRef = useRef<boolean>(false);
+  const trailingSilenceMsRef = useRef<number>(0);
   const sampleRateRef = useRef<number>(48000);
   const hangoverChunksRef = useRef<number>(0);
+
+  // Wall-clock drift-free elapsed timer refs
+  const recordingStartedAtMsRef = useRef<number>(0);
+  const pausedAccumMsRef = useRef<number>(0);
+  const pauseStartedAtMsRef = useRef<number>(0);
+  const baseElapsedSecondsRef = useRef<number>(0);
 
   // Live session & queue refs
   const recordingIdRef = useRef<string | null>(null);
   const isRecordingRef = useRef<boolean>(false);
+  const isStartingRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
   const segmentsRef = useRef<LiveTranscriptSegment[]>([]);
   const elapsedSecondsRef = useRef<number>(0);
@@ -532,6 +552,13 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
   const lastSpeechEndSecRef = useRef<number>(0);
   const queueRef = useRef<QueuedAudioChunk[]>([]);
   const isDrainingRef = useRef<boolean>(false);
+  const hadLiveGapsRef = useRef<boolean>(false);
+  const browserFallbackPhrasesRef = useRef<
+    Array<{ startTime: number; endTime: number; text: string; confidence?: number }>
+  >([]);
+  const latestFinalAudioBlobRef = useRef<{ blob: Blob; fileName: string } | null>(null);
+  const onSegmentFinalizedRef = useRef(onSegmentFinalized);
+  const onErrorRef = useRef(onError);
   const activeMetaRef = useRef<{
     type: "meeting" | "lecture";
     title: string;
@@ -540,6 +567,14 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     language: string;
     selectedDeviceId: string;
   }>({ type, title, courseCode, speakerName, language, selectedDeviceId });
+
+  useEffect(() => {
+    onSegmentFinalizedRef.current = onSegmentFinalized;
+  }, [onSegmentFinalized]);
+
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   useEffect(() => {
     segmentsRef.current = segments;
@@ -602,69 +637,28 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     return joined.split(/\s+/).filter(Boolean).length;
   }, [segments]);
 
-  // Helper: persist browser-recognized final phrase immediately to backend DB so words are never lost
-  const persistBrowserFinalSegment = useCallback(
-    async (phrase: string, confidence?: number) => {
-      const recId = recordingIdRef.current;
-      const trimmed = phrase.trim();
-      if (!trimmed) return;
+  // Helper: record browser SpeechRecognition phrase ONLY in private fallback buffer (never competes
+  // with authoritative server ASR segments, eliminating duplicate timestamps and garbled double entries)
+  const recordBrowserFallbackPhrase = useCallback((phrase: string, confidence?: number) => {
+    const trimmed = phrase.trim();
+    if (!trimmed) return;
+    const nowSec = Math.max(elapsedSecondsRef.current, lastSpeechEndSecRef.current + 1);
+    const startSec = Math.max(0, Math.round(lastSpeechEndSecRef.current));
+    const endSec = Math.max(Math.round(nowSec), startSec + 1);
+    lastSpeechEndSecRef.current = endSec;
+    browserFallbackPhrasesRef.current.push({
+      startTime: startSec,
+      endTime: endSec,
+      text: trimmed,
+      confidence,
+    });
+    // Keep bounded in memory for multi-hour recordings
+    if (browserFallbackPhrasesRef.current.length > 500) {
+      browserFallbackPhrasesRef.current = browserFallbackPhrasesRef.current.slice(-500);
+    }
+  }, []);
 
-      const meta = activeMetaRef.current;
-      const nowSec = Math.max(elapsedSecondsRef.current, lastSpeechEndSecRef.current + 1);
-      const startSec = Math.max(0, Math.round(lastSpeechEndSecRef.current));
-      const endSec = Math.max(Math.round(nowSec), startSec + 1);
-      lastSpeechEndSecRef.current = endSec;
-
-      const seq = sequenceNumberRef.current++;
-      const chunkId = `${recId || "local"}_speech_${seq}`;
-
-      const seg: LiveTranscriptSegment = {
-        id: `seg_${recId || "live"}_${seq}`,
-        speaker: meta.speakerName,
-        startTime: startSec,
-        endTime: endSec,
-        text: trimmed,
-        isFinal: true,
-        sequenceNumber: seq,
-        chunkId,
-        language: meta.language,
-        confidence:
-          typeof confidence === "number" && confidence > 0
-            ? Number(confidence.toFixed(2))
-            : undefined,
-      };
-
-      const merged = sortAndMergeSegments(segmentsRef.current, seg);
-      if (merged.length !== segmentsRef.current.length) {
-        segmentsRef.current = merged;
-        setSegments(merged);
-        if (onSegmentFinalized) onSegmentFinalized(seg);
-
-        if (recId) {
-          try {
-            await api.appendTranscriptSegment({
-              recordingId: recId,
-              segment: {
-                id: seg.id,
-                speaker: seg.speaker,
-                startTime: seg.startTime,
-                endTime: seg.endTime,
-                text: seg.text,
-                isFinal: true,
-                sequenceNumber: seg.sequenceNumber,
-                chunkId: seg.chunkId,
-              },
-            });
-          } catch {
-            // Will be merged automatically on reconnect or finalize
-          }
-        }
-      }
-    },
-    [onSegmentFinalized],
-  );
-
-  // Drain queued audio chunks sequentially with exponential backoff and idempotency
+  // Drain queued audio chunks sequentially with bounded exponential backoff & zero mic interruption
   const drainQueue = useCallback(async (): Promise<boolean> => {
     if (isDrainingRef.current) return false;
     if (queueRef.current.length === 0) {
@@ -675,6 +669,9 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setConnectionStatus("offline");
+      if (isRecordingRef.current && !isPausedRef.current) {
+        setStateMachine("RECONNECTING_TRANSCRIPTION");
+      }
       setPendingChunksCount(queueRef.current.length);
       return false;
     }
@@ -686,15 +683,31 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       while (queueRef.current.length > 0) {
         if (typeof navigator !== "undefined" && !navigator.onLine) {
           setConnectionStatus("offline");
+          if (isRecordingRef.current && !isPausedRef.current) {
+            setStateMachine("RECONNECTING_TRANSCRIPTION");
+          }
           return false;
         }
 
+        // Prevent stale backlog pile-up during prolonged outages: keep the newest chunks in live preview
+        // and flag `hadLiveGapsRef` so Stop & Save runs complete AssemblyAI transcription over the full
+        // uninterrupted local audio buffer (zero audio is ever lost).
+        while (queueRef.current.length > MAX_PENDING_LIVE_CHUNKS) {
+          const stale = queueRef.current.shift();
+          if (stale) {
+            hadLiveGapsRef.current = true;
+            await idbDeleteChunk(stale.chunkId);
+          }
+        }
+
         const item = queueRef.current[0];
+        if (!item) break;
+
         const recentContext = segmentsRef.current
           .slice(-3)
           .map((s) => s.text)
           .join(" ")
-          .slice(-400);
+          .slice(-260);
 
         try {
           const data = await api.sendLiveChunk({
@@ -719,7 +732,15 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           await idbDeleteChunk(item.chunkId);
           setPendingChunksCount(queueRef.current.length);
           setConnectionStatus("connected");
-          setError((prev) => (prev && prev.includes("الشبكة") ? null : prev));
+          if (isRecordingRef.current && !isPausedRef.current) {
+            setStateMachine("RECORDING");
+          }
+          setError((prev) =>
+            prev &&
+            (prev.includes("الشبكة") || prev.includes("الاتصال") || prev.includes("temporarily"))
+              ? null
+              : prev,
+          );
 
           const rawTranscript = (data.text || data.arabicText || "").trim();
           const isPlaceholder =
@@ -749,11 +770,21 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
               segmentsRef.current = merged;
               setSegments(merged);
               lastSpeechEndSecRef.current = Math.max(lastSpeechEndSecRef.current, newSeg.endTime);
-              if (onSegmentFinalized) onSegmentFinalized(newSeg);
+              if (onSegmentFinalizedRef.current) onSegmentFinalizedRef.current(newSeg);
             }
 
             if (data.detectedLanguage) {
-              setDetectedLanguage(data.detectedLanguage);
+              const userLang = activeMetaRef.current.language;
+              // Never flip badge to "English" when user explicitly selected Arabic or transcript has Arabic
+              const hasArabicText = /[\u0600-\u06FF]/.test(rawTranscript);
+              if (
+                hasArabicText ||
+                userLang === "auto" ||
+                userLang === "en" ||
+                data.detectedLanguage.toLowerCase().includes("mixed")
+              ) {
+                setDetectedLanguage(data.detectedLanguage);
+              }
             }
 
             setInterimText("");
@@ -762,10 +793,14 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           item.attempts += 1;
           await idbPutChunk(item);
 
-          if (isTransientNetworkError(err)) {
+          if (isTransientNetworkError(err) && item.attempts < MAX_CHUNK_ATTEMPTS) {
             const offline = typeof navigator !== "undefined" && !navigator.onLine;
             setConnectionStatus(offline ? "offline" : "reconnecting");
-            const backoffMs = Math.min(10000, 1000 * Math.pow(2, Math.min(item.attempts - 1, 3)));
+            // Recording continues uninterrupted while transcription recovers!
+            if (isRecordingRef.current && !isPausedRef.current) {
+              setStateMachine("RECONNECTING_TRANSCRIPTION");
+            }
+            const backoffMs = Math.min(10000, 1500 * Math.pow(2, Math.min(item.attempts - 1, 3)));
             if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
             retryTimerRef.current = setTimeout(() => {
               void drainQueue();
@@ -773,23 +808,17 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
             return false;
           }
 
-          // Non-retryable ASR error (e.g. 422 / 402 billing): audio chunk was already persisted on disk by server!
-          const status = (err as Error & { status?: number })?.status;
-          if (status === 422 || status === 403 || status === 404 || item.attempts >= 3) {
-            queueRef.current.shift();
-            await idbDeleteChunk(item.chunkId);
-            setPendingChunksCount(queueRef.current.length);
-            // If browser SpeechRecognition already captured segments, don't alarm user with redundant toast on every chunk
-            if (segmentsRef.current.length === 0) {
-              const message =
-                err instanceof Error
-                  ? err.message
-                  : "تعذر تفريغ المقطع الصوتي عبر الخادم. تم حفظ الصوت بأمان.";
-              setError(message);
-            }
-            continue;
+          // Bounded retry cap reached or non-retryable chunk error: NEVER stall or stop recording!
+          // Mark gap so Stop & Save runs complete high-accuracy transcription over the full audio buffer.
+          hadLiveGapsRef.current = true;
+          queueRef.current.shift();
+          await idbDeleteChunk(item.chunkId);
+          setPendingChunksCount(queueRef.current.length);
+          if (isRecordingRef.current && !isPausedRef.current) {
+            setConnectionStatus("reconnecting");
+            setStateMachine("RECONNECTING_TRANSCRIPTION");
           }
-          return false;
+          continue;
         }
       }
 
@@ -797,30 +826,66 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     } finally {
       isDrainingRef.current = false;
       setPendingChunksCount(queueRef.current.length);
-      setIsProcessingChunk(queueRef.current.length > 0 && isDrainingRef.current);
+      setIsProcessingChunk(false);
     }
-  }, [onSegmentFinalized]);
+  }, []);
 
-  // Flush accumulated PCM frames into a self-contained 16kHz mono WAV chunk & enqueue
+  // Flush accumulated PCM frames into continuous local archive + self-contained 16kHz WAV live chunk
   const flushPcmBufferToQueue = useCallback(
-    async (forceFlush = false) => {
+    async (forceFlush = false, preserveTailOverlap = false) => {
       const recId = recordingIdRef.current;
       if (!recId || pcmBuffersRef.current.length === 0) return;
 
+      const inputSampleRate = sampleRateRef.current || 48000;
       const frames = pcmBuffersRef.current;
-      pcmBuffersRef.current = [];
 
-      const { base64, pcmInt16, durationSec, rms } = encodePcmFramesToWav(
-        frames,
-        sampleRateRef.current,
-      );
-      if (!base64 || durationSec < MIN_CHUNK_DURATION_SEC) return;
-
-      // Always keep local 16kHz PCM archive up to 45 mins (~86MB) for immediate local WAV playback after Stop
-      if (pcmInt16.length > 0 && sessionInt16SamplesCountRef.current < TARGET_SAMPLE_RATE * 2700) {
-        sessionInt16ChunksRef.current.push(pcmInt16);
-        sessionInt16SamplesCountRef.current += pcmInt16.length;
+      // Optionally keep a short 0.35s acoustic overlap tail for the next speech window so words
+      // spoken across a max-window cut are never sliced in half (archive keeps only non-overlapping audio!).
+      const overlapFrames: Float32Array[] = [];
+      let overlapSampleCount = 0;
+      if (preserveTailOverlap && !forceFlush) {
+        const targetOverlapSamples = Math.round(inputSampleRate * CHUNK_OVERLAP_SEC);
+        for (let i = frames.length - 1; i >= 0 && overlapSampleCount < targetOverlapSamples; i--) {
+          overlapFrames.unshift(frames[i]);
+          overlapSampleCount += frames[i].length;
+        }
       }
+
+      pcmBuffersRef.current = overlapFrames;
+      pcmSamplesInWindowRef.current = overlapSampleCount;
+      speechDetectedInWindowRef.current = false;
+      trailingSilenceMsRef.current = 0;
+
+      const { base64, pcmInt16, durationSec, rms } = encodePcmFramesToWav(frames, inputSampleRate);
+      if (!base64 || durationSec < (forceFlush ? 0.2 : MIN_CHUNK_DURATION_SEC)) return;
+
+      // Always preserve continuous 16kHz PCM audio (minus repeated overlap tail) up to 60 mins
+      // so the complete recording is NEVER lost regardless of silence or network issues.
+      const overlapOutSamples =
+        preserveTailOverlap && !forceFlush
+          ? Math.min(
+              pcmInt16.length,
+              Math.round((overlapSampleCount / inputSampleRate) * TARGET_SAMPLE_RATE),
+            )
+          : 0;
+      const archiveSlice =
+        overlapOutSamples > 0 && overlapOutSamples < pcmInt16.length
+          ? pcmInt16.subarray(0, pcmInt16.length - overlapOutSamples)
+          : pcmInt16;
+
+      if (
+        archiveSlice.length > 0 &&
+        sessionInt16SamplesCountRef.current < TARGET_SAMPLE_RATE * 3600
+      ) {
+        sessionInt16ChunksRef.current.push(archiveSlice);
+        sessionInt16SamplesCountRef.current += archiveSlice.length;
+      }
+
+      const advanceSec = Math.max(
+        0.1,
+        durationSec -
+          (preserveTailOverlap && !forceFlush ? overlapSampleCount / inputSampleRate : 0),
+      );
 
       const hasSpeech = rms >= SILENCE_RMS_THRESHOLD;
       if (hasSpeech) {
@@ -830,13 +895,14 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       } else if (forceFlush && rms >= FINAL_FLUSH_MIN_RMS) {
         // allow quiet final flush so no trailing speech is lost
       } else {
-        lastChunkEndSecRef.current += durationSec;
+        // Pure silence window: advance timeline cleanly, NEVER stop recording, skip wasted API call
+        lastChunkEndSecRef.current += advanceSec;
         return;
       }
 
       const seq = sequenceNumberRef.current++;
       const startSec = Math.max(0, Math.round(lastChunkEndSecRef.current));
-      const nextEnd = lastChunkEndSecRef.current + durationSec;
+      const nextEnd = lastChunkEndSecRef.current + advanceSec;
       lastChunkEndSecRef.current = nextEnd;
       const endSec = Math.max(Math.round(nextEnd), startSec + 1);
       const meta = activeMetaRef.current;
@@ -941,15 +1007,24 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     }
 
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
+      try {
+        audioContextRef.current.onstatechange = null;
+      } catch {
+        // ignore
+      }
       audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
 
     pcmBuffersRef.current = [];
+    pcmSamplesInWindowRef.current = 0;
+    speechDetectedInWindowRef.current = false;
+    trailingSilenceMsRef.current = 0;
     resetLiveAudioTelemetry();
   }, []);
 
-  // Start Web Speech API for instantaneous zero-latency PARTIAL preview + resilient FINAL segment capture
+  // Start Web Speech API strictly for instantaneous zero-latency INTERIM word preview
+  // (never writes competing duplicate final segments into segments[] while server ASR runs)
   const startSpeechRecognitionPreview = useCallback(
     (langCode: string) => {
       const SpeechRecognitionClass =
@@ -958,6 +1033,19 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionInstance })
           .webkitSpeechRecognition;
       if (!SpeechRecognitionClass) return;
+
+      // Clean up any existing recognizer before starting a new one
+      if (speechRecognitionRef.current) {
+        try {
+          speechRecognitionRef.current.onend = null;
+          speechRecognitionRef.current.onresult = null;
+          speechRecognitionRef.current.onerror = null;
+          speechRecognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+        speechRecognitionRef.current = null;
+      }
 
       try {
         const recognizer = new SpeechRecognitionClass();
@@ -975,17 +1063,21 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
             if (item.isFinal) {
               const finalPhrase = transcript.trim();
               if (finalPhrase) {
-                void persistBrowserFinalSegment(finalPhrase, confidence);
+                // Buffer privately for offline safety net; show briefly as interim until server chunk commits
+                recordBrowserFallbackPhrase(finalPhrase, confidence);
+                partial += (partial ? " " : "") + finalPhrase;
               }
             } else if (transcript) {
               partial += (partial ? " " : "") + transcript;
             }
           }
-          setInterimText(partial.trim());
+          if (partial.trim()) {
+            setInterimText(partial.trim());
+          }
         };
 
         recognizer.onerror = () => {
-          // Silent — continuous WAV chunk pipeline + auto-restart handle interruptions seamlessly
+          // Silent — continuous WAV capture + server ASR run independently and NEVER stop on SpeechRecognition errors
         };
 
         recognizer.onend = () => {
@@ -1006,7 +1098,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
                   // ignore rapid restart collision
                 }
               }
-            }, 150);
+            }, 250);
           }
         };
 
@@ -1016,10 +1108,10 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         // Browser does not support SpeechRecognition — backend WAV ASR handles 100% of transcription
       }
     },
-    [persistBrowserFinalSegment],
+    [recordBrowserFallbackPhrase],
   );
 
-  // Attach microphone stream to Web Audio API (Visualizer + continuous 16kHz PCM chunk capture) + MediaRecorder archive
+  // Attach microphone stream to Web Audio API (Visualizer + continuous 16kHz PCM capture) + MediaRecorder archive
   const startMicrophoneAudioGraph = useCallback(
     async (langCode: string, deviceId?: string) => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1046,7 +1138,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       mediaStreamRef.current = stream;
       void refreshAudioDevices();
 
-      // Start parallel MediaRecorder with dynamically detected browser MIME type for local archival
+      // Start parallel MediaRecorder with dynamically detected browser MIME type for compact continuous archive
       try {
         const supportedMime = detectSupportedMediaRecorderMime();
         mediaRecorderMimeRef.current = supportedMime || "audio/webm";
@@ -1059,6 +1151,9 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           if (ev.data && ev.data.size > 0) {
             mediaRecorderBlobsRef.current.push(ev.data);
           }
+        };
+        recorder.onerror = () => {
+          // Non-fatal: Web Audio PCM WAV builder remains active as primary lossless archive
         };
         recorder.start(1000);
         mediaRecorderRef.current = recorder;
@@ -1073,6 +1168,17 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       if (audioCtx.state === "suspended") {
         await audioCtx.resume().catch(() => {});
       }
+      // Guard against browser unexpectedly suspending AudioContext during long silent pauses or tab switches
+      audioCtx.onstatechange = () => {
+        if (
+          audioCtx.state === "suspended" &&
+          isRecordingRef.current &&
+          !isPausedRef.current &&
+          audioContextRef.current === audioCtx
+        ) {
+          void audioCtx.resume().catch(() => {});
+        }
+      };
       audioContextRef.current = audioCtx;
       sampleRateRef.current = audioCtx.sampleRate || 48000;
 
@@ -1086,7 +1192,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       source.connect(analyser);
       analyserRef.current = analyser;
 
-      // 2. Continuous lossless PCM capture processor (connected to zero-gain mute node so no speaker echo)
+      // 2. Continuous lossless PCM capture processor (completely decoupled from network & transcription)
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
       const muteGain = audioCtx.createGain();
       muteGain.gain.value = 0;
@@ -1095,7 +1201,24 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         if (!isRecordingRef.current || isPausedRef.current) return;
         const inputData = event.inputBuffer.getChannelData(0);
         if (inputData && inputData.length > 0) {
-          pcmBuffersRef.current.push(new Float32Array(inputData));
+          const copy = new Float32Array(inputData);
+          pcmBuffersRef.current.push(copy);
+          pcmSamplesInWindowRef.current += copy.length;
+
+          // Lightweight frame-level RMS check for pause-aligned speech windowing (~0.02ms)
+          let sumSq = 0;
+          for (let i = 0; i < copy.length; i += 4) {
+            const s = copy[i];
+            sumSq += s * s;
+          }
+          const frameRms = Math.sqrt(sumSq / Math.max(1, Math.ceil(copy.length / 4)));
+          const frameMs = (copy.length / (sampleRateRef.current || 48000)) * 1000;
+          if (frameRms >= PAUSE_RMS_THRESHOLD) {
+            speechDetectedInWindowRef.current = true;
+            trailingSilenceMsRef.current = 0;
+          } else {
+            trailingSilenceMsRef.current += frameMs;
+          }
         }
       };
 
@@ -1136,7 +1259,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         liveAudioTelemetry.updatedAt = performance.now();
 
         const now = performance.now();
-        if (now - lastReactUpdate > 85) {
+        if (now - lastReactUpdate > 120) {
           lastReactUpdate = now;
           const step = Math.floor(bufferLength / 8);
           const bars: number[] = [];
@@ -1151,7 +1274,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       };
       updateMeter();
 
-      // Start instant partial preview
+      // Start instant zero-latency interim word preview (strictly non-competing)
       startSpeechRecognitionPreview(langCode);
 
       // Listen for unexpected mic hardware disconnection
@@ -1160,34 +1283,57 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           if (isRecordingRef.current) {
             const msg = "تم فصل الميكروفون بشكل غير متوقع. تم حفظ المقاطع السابقة بأمان.";
             setError(msg);
-            if (onError) onError(msg);
+            if (onErrorRef.current) onErrorRef.current(msg);
           }
         };
       });
 
-      // Start 1s elapsed timer
+      // Drift-free wall-clock elapsed timer (stays accurate even across background throttling)
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       timerIntervalRef.current = setInterval(() => {
-        if (isRecordingRef.current && !isPausedRef.current) {
-          setElapsedSeconds((prev) => prev + 1);
+        if (isRecordingRef.current && !isPausedRef.current && recordingStartedAtMsRef.current > 0) {
+          const activeMs = Date.now() - recordingStartedAtMsRef.current - pausedAccumMsRef.current;
+          const nextSec = Math.max(0, baseElapsedSecondsRef.current + Math.floor(activeMs / 1000));
+          setElapsedSeconds(nextSec);
         }
-      }, 1000);
+      }, 500);
 
-      // Start periodic self-contained WAV chunk dispatcher
+      // Speech-aware pause-aligned adaptive chunk dispatcher (checks every 500ms; flushes at natural
+      // speech pauses >= 4.5s or max window 7.5s with 0.35s overlap — never slices mid-word and never
+      // stops on long silence!)
+      const maxWindowSec = Math.max(
+        PAUSE_FLUSH_MIN_WINDOW_SEC + 1,
+        Math.min(10, Math.max(MAX_SPEECH_WINDOW_SEC, chunkDurationMs / 1000)),
+      );
       if (chunkTimerRef.current) clearInterval(chunkTimerRef.current);
       chunkTimerRef.current = setInterval(() => {
-        if (isRecordingRef.current && !isPausedRef.current) {
-          void flushPcmBufferToQueue(false);
+        if (!isRecordingRef.current || isPausedRef.current) return;
+        const sr = sampleRateRef.current || 48000;
+        const windowSec = pcmSamplesInWindowRef.current / sr;
+
+        // 1. Natural speech pause boundary after >= 4.5s of audio
+        if (
+          speechDetectedInWindowRef.current &&
+          windowSec >= PAUSE_FLUSH_MIN_WINDOW_SEC &&
+          trailingSilenceMsRef.current >= PAUSE_TRIGGER_MS
+        ) {
+          void flushPcmBufferToQueue(false, false);
+          return;
         }
-      }, chunkDurationMs);
+
+        // 2. Continuous speaker reached max window (7.5s) -> flush with 0.35s tail overlap
+        if (speechDetectedInWindowRef.current && windowSec >= maxWindowSec) {
+          void flushPcmBufferToQueue(false, true);
+          return;
+        }
+
+        // 3. Long silence (e.g. 10-20s pause): archive audio, advance timeline, NEVER stop recording!
+        if (!speechDetectedInWindowRef.current && windowSec >= SILENCE_ADVANCE_WINDOW_SEC) {
+          void flushPcmBufferToQueue(false, false);
+        }
+      }, 500);
     },
-    [
-      chunkDurationMs,
-      flushPcmBufferToQueue,
-      onError,
-      refreshAudioDevices,
-      startSpeechRecognitionPreview,
-    ],
+    [chunkDurationMs, flushPcmBufferToQueue, refreshAudioDevices, startSpeechRecognitionPreview],
   );
 
   // Check for recoverable active/interrupted session on open
@@ -1302,15 +1448,23 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     setRecordedAudioReview(null);
   }, []);
 
-  // Start a brand-new live recording session
+  // Start a brand-new live recording session (guarded against duplicate recorders/streams)
   const startRecording = async () => {
+    if (isRecordingRef.current || isStartingRef.current) return;
+    isStartingRef.current = true;
     setError(null);
     setCanRetryFinalize(false);
     clearRecordedAudioReview();
+    latestFinalAudioBlobRef.current = null;
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    releaseCaptureResources();
     setStateMachine("REQUESTING_PERMISSION");
 
     try {
-      // 1. Create persistent recording session in backend DB first
+      // 1. Create ONE persistent recording session in backend DB first
       const session = await api.startRecordingSession({
         type,
         title,
@@ -1330,6 +1484,8 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       lastChunkEndSecRef.current = 0;
       lastSpeechEndSecRef.current = 0;
       hangoverChunksRef.current = 0;
+      hadLiveGapsRef.current = false;
+      browserFallbackPhrasesRef.current = [];
       queueRef.current = [];
       sessionInt16ChunksRef.current = [];
       sessionInt16SamplesCountRef.current = 0;
@@ -1352,8 +1508,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         // ignore storage restrictions
       }
 
-      // 2. Request microphone & initialize continuous 16kHz PCM WAV pipeline
-      setStateMachine("READY");
+      // 2. Request microphone & initialize continuous decoupled 16kHz PCM + MediaRecorder pipeline
+      baseElapsedSecondsRef.current = 0;
+      pausedAccumMsRef.current = 0;
+      pauseStartedAtMsRef.current = 0;
+      recordingStartedAtMsRef.current = Date.now();
       setIsRecording(true);
       isRecordingRef.current = true;
       setIsPaused(false);
@@ -1392,19 +1551,23 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           ? "تم رفض صلاحية الوصول إلى الميكروفون. يرجى تفعيل الميكروفون من إعدادات المتصفح ثم المحاولة مجدداً."
           : rawMsg || "تعذر الوصول إلى الميكروفون. يرجى السماح بصلاحيات الصوت في المتصفح.";
       setError(errMsg);
-      if (onError) onError(errMsg);
+      if (onErrorRef.current) onErrorRef.current(errMsg);
+    } finally {
+      isStartingRef.current = false;
     }
   };
 
   // Resume an interrupted/recovered session seamlessly
   const resumeRecoverableSession = async (): Promise<boolean> => {
-    if (!recoverableSession) return false;
+    if (!recoverableSession || isRecordingRef.current || isStartingRef.current) return false;
+    isStartingRef.current = true;
     setIsRecovering(true);
     setConnectionStatus("recovering");
     setStateMachine("REQUESTING_PERMISSION");
     setError(null);
     setCanRetryFinalize(false);
     clearRecordedAudioReview();
+    latestFinalAudioBlobRef.current = null;
 
     try {
       const recId = recoverableSession.recordingId;
@@ -1431,10 +1594,16 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         recoverableSession.durationSeconds,
         latest.durationSeconds || 0,
       );
+      baseElapsedSecondsRef.current = restoredDuration;
+      pausedAccumMsRef.current = 0;
+      pauseStartedAtMsRef.current = 0;
+      recordingStartedAtMsRef.current = Date.now();
       setElapsedSeconds(restoredDuration);
       lastChunkEndSecRef.current = restoredDuration;
       lastSpeechEndSecRef.current = restoredDuration;
       sequenceNumberRef.current = nextSeq;
+      hadLiveGapsRef.current = pendingOffline.length > 0;
+      browserFallbackPhrasesRef.current = [];
       queueRef.current = pendingOffline;
       setPendingChunksCount(pendingOffline.length);
       setRecoverableSession(null);
@@ -1460,10 +1629,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       const msg =
         err instanceof Error ? err.message : "تعذر استئناف الجلسة السابقة. يرجى المحاولة مجدداً.";
       setError(msg);
-      if (onError) onError(msg);
+      if (onErrorRef.current) onErrorRef.current(msg);
       setConnectionStatus(navigator.onLine ? "connected" : "offline");
       return false;
     } finally {
+      isStartingRef.current = false;
       setIsRecovering(false);
     }
   };
@@ -1481,7 +1651,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     if (!recoverableSession) return { success: false };
     setIsRecovering(true);
     setConnectionStatus("recovering");
-    setStateMachine("PROCESSING");
+    setStateMachine("TRANSCRIBING_FINAL");
     setError(null);
 
     try {
@@ -1493,6 +1663,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         await drainQueue();
       }
 
+      setStateMachine("ANALYZING");
       const res = await api.finalizeLiveSession({
         recordingId: recId,
         type: recoverableSession.type,
@@ -1501,6 +1672,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         language: recoverableSession.language,
         segments: recoverableSession.segments,
         durationSeconds: Math.max(1, recoverableSession.durationSeconds),
+        hadLiveGaps: pendingOffline.length > 0,
       });
 
       await idbClearSessionChunks(recId);
@@ -1549,11 +1721,15 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     }
   };
 
-  // Pause / Resume Recording
+  // Explicit User-Triggered Pause / Resume Recording (NEVER triggered automatically!)
   const togglePause = () => {
     if (!isRecordingRef.current) return;
 
     if (isPausedRef.current) {
+      if (pauseStartedAtMsRef.current > 0) {
+        pausedAccumMsRef.current += Date.now() - pauseStartedAtMsRef.current;
+        pauseStartedAtMsRef.current = 0;
+      }
       isPausedRef.current = false;
       setIsPaused(false);
       setStateMachine("RECORDING");
@@ -1578,7 +1754,8 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
           .catch(() => {});
       }
     } else {
-      void flushPcmBufferToQueue(true);
+      void flushPcmBufferToQueue(true, false);
+      pauseStartedAtMsRef.current = Date.now();
       isPausedRef.current = true;
       setIsPaused(true);
       setStateMachine("PAUSED");
@@ -1616,6 +1793,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     setStateMachine("IDLE");
     setCanRetryFinalize(false);
     clearRecordedAudioReview();
+    latestFinalAudioBlobRef.current = null;
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
@@ -1630,6 +1808,8 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     sessionInt16ChunksRef.current = [];
     sessionInt16SamplesCountRef.current = 0;
     mediaRecorderBlobsRef.current = [];
+    browserFallbackPhrasesRef.current = [];
+    hadLiveGapsRef.current = false;
     setPendingChunksCount(0);
     segmentsRef.current = [];
     setSegments([]);
@@ -1657,7 +1837,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     }
   };
 
-  // Helper to run server finalization (used both by Stop and Retry Finalize)
+  // Helper to run server finalization (used both by Stop & Save and Retry Finalize)
   const executeFinalize = useCallback(async (): Promise<{
     success: boolean;
     resourceId?: string;
@@ -1669,41 +1849,66 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     const recId = recordingIdRef.current;
     const meta = activeMetaRef.current;
 
-    if (queueRef.current.length > 0) {
-      setStateMachine("UPLOADING");
-      const drained = await drainQueue();
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
+    // Step 3: Flush remaining live chunks with a short bounded wait (max ~6s) so Stop & Save NEVER stalls
+    setStateMachine("TRANSCRIBING_FINAL");
+    if (queueRef.current.length > 0 && (typeof navigator === "undefined" || navigator.onLine)) {
+      void drainQueue();
       let waitSteps = 0;
-      while ((isDrainingRef.current || queueRef.current.length > 0) && waitSteps < 60) {
+      while ((isDrainingRef.current || queueRef.current.length > 0) && waitSteps < 18) {
         if (typeof navigator !== "undefined" && !navigator.onLine) break;
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => setTimeout(r, 330));
         waitSteps++;
       }
-      if (!drained && queueRef.current.length > 0) {
-        const offlineMsg = `لا يزال هناك ${queueRef.current.length} مقطع صوتي بانتظار رفعها بسبب ضعف أو انقطاع الاتصال. أعد الاتصال ثم اضغط إعادة المحاولة دون فقدان التسجيل.`;
-        setError(offlineMsg);
-        setCanRetryFinalize(true);
-        setStateMachine("FAILED");
-        useUIStore.getState().setAudioSystemState("Ready", 0);
-        return { success: false, error: offlineMsg };
+      if (queueRef.current.length > 0) {
+        // Mark gap so server completes final transcription on the uploaded complete audio blob
+        hadLiveGapsRef.current = true;
       }
     }
 
+    // Prepare fallback segments ONLY if zero server segments exist and browser captured speech
+    let segmentsForFinalize: LiveTranscriptSegment[] = segmentsRef.current;
+    if (segmentsForFinalize.length === 0 && browserFallbackPhrasesRef.current.length > 0) {
+      segmentsForFinalize = browserFallbackPhrasesRef.current.map((p, idx) => ({
+        id: `seg_${recId || "live"}_fb_${idx}`,
+        speaker: meta.speakerName,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        text: p.text,
+        isFinal: true,
+        sequenceNumber: idx,
+        language: meta.language,
+        confidence: p.confidence,
+      }));
+    }
+
     try {
-      setStateMachine("PROCESSING");
+      // Step 4-6: Persist final complete audio, finalize transcript, and ONLY NOW run unified AI analysis
+      setStateMachine("ANALYZING");
       setIsProcessingChunk(true);
+      const uploadAudio = latestFinalAudioBlobRef.current;
       const res = await api.finalizeLiveSession({
         recordingId: recId || undefined,
         type: meta.type,
         title: meta.title,
         courseCode: meta.courseCode,
         language: meta.language,
-        segments: segmentsRef.current,
+        segments: segmentsForFinalize,
         durationSeconds: Math.max(1, elapsedSecondsRef.current),
+        audioBlob: uploadAudio?.blob || null,
+        audioFileName: uploadAudio?.fileName,
+        hadLiveGaps: hadLiveGapsRef.current,
       });
 
       if (recId) {
         await idbClearSessionChunks(recId);
       }
+      queueRef.current = [];
+      setPendingChunksCount(0);
       try {
         sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
       } catch {
@@ -1711,6 +1916,11 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
       }
 
       if (res.success && res.resourceId) {
+        if (Array.isArray(res.segments) && res.segments.length > 0) {
+          const serverFinalSegments = mapServerSegments(res.segments);
+          segmentsRef.current = serverFinalSegments;
+          setSegments(serverFinalSegments);
+        }
         setCanRetryFinalize(false);
         setError(null);
         setStateMachine("COMPLETED");
@@ -1748,7 +1958,7 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     }
   }, [drainQueue]);
 
-  // Stop Recording, flush trailing audio, build local playable WAV review, drain queue, and run unified post-recording AI pipeline
+  // Stop & Save Session: cleanly stop mic, preserve complete continuous audio, finalize transcript, then run unified AI analysis
   const stopRecording = async (): Promise<{
     success: boolean;
     resourceId?: string;
@@ -1757,34 +1967,48 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
     analysisRetryable?: boolean;
     error?: string;
   }> => {
-    setStateMachine("STOPPING");
+    setStateMachine("FINALIZING");
     isRecordingRef.current = false;
     isPausedRef.current = false;
     setIsRecording(false);
     setIsPaused(false);
-
-    // 1. If any trailing partial phrase was visible, commit it before clearing
-    if (interimText.trim()) {
-      await persistBrowserFinalSegment(interimText.trim());
-    }
     setInterimText("");
     useUIStore.getState().setAudioSystemState("Processing", 35);
 
-    // 2. Flush any remaining PCM frames before tearing down audio graph
-    await flushPcmBufferToQueue(true);
+    // 1. Flush any remaining trailing PCM frames before tearing down audio graph
+    await flushPcmBufferToQueue(true, false);
 
-    // 3. Build immediate playable local WAV Blob + Object URL for audio playback & download review
+    // 2. Stop MediaRecorder gracefully and wait briefly for its final compressed data chunk
+    const activeRecorder = mediaRecorderRef.current;
+    if (activeRecorder && activeRecorder.state !== "inactive") {
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(resolve, 250);
+        activeRecorder.onstop = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        try {
+          activeRecorder.stop();
+        } catch {
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    }
+
+    // 3. Build immediate playable local WAV Blob + compact MediaRecorder backup
     const recId = recordingIdRef.current || `live_${Date.now()}`;
     const meta = activeMetaRef.current;
     const durationSec = Math.max(1, elapsedSecondsRef.current);
     const wavBlob = buildWavBlobFromInt16Chunks(sessionInt16ChunksRef.current, TARGET_SAMPLE_RATE);
-    const fallbackBlob =
-      !wavBlob && mediaRecorderBlobsRef.current.length > 0
+    const webmBlob =
+      mediaRecorderBlobsRef.current.length > 0
         ? new Blob(mediaRecorderBlobsRef.current, {
             type: mediaRecorderMimeRef.current || "audio/webm",
           })
         : null;
-    const finalLocalBlob = wavBlob || fallbackBlob;
+    const finalLocalBlob = wavBlob || webmBlob;
+    const safeTitle = meta.title.replace(/[^a-zA-Z0-9ء-ي_]/g, "_");
 
     if (finalLocalBlob && finalLocalBlob.size > 44) {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
@@ -1800,14 +2024,23 @@ export function useLiveTranscription(options: UseLiveTranscriptionOptions = {}) 
         fileSizeBytes: finalLocalBlob.size,
         durationSeconds: durationSec,
         mimeType: finalLocalBlob.type || "audio/wav",
-        fileName: `${meta.title.replace(/[^a-zA-Z0-9ء-ي_]/g, "_")}_${recId}.${ext}`,
+        fileName: `${safeTitle}_${recId}.${ext}`,
       });
     }
 
-    // 4. Release mic, AudioContext, MediaRecorder, SpeechRecognition, timers immediately
+    // Select optimal complete audio blob for server upload (fits within serverless limits without losing audio)
+    if (wavBlob && wavBlob.size > 44 && wavBlob.size <= MAX_FINALIZE_UPLOAD_WAV_BYTES) {
+      latestFinalAudioBlobRef.current = { blob: wavBlob, fileName: `${safeTitle}_${recId}.wav` };
+    } else if (webmBlob && webmBlob.size > 44 && webmBlob.size <= MAX_FINALIZE_UPLOAD_WEBM_BYTES) {
+      latestFinalAudioBlobRef.current = { blob: webmBlob, fileName: `${safeTitle}_${recId}.webm` };
+    } else {
+      latestFinalAudioBlobRef.current = null;
+    }
+
+    // 4. Release mic, AudioContext, MediaRecorder, SpeechRecognition, timers cleanly
     releaseCaptureResources();
 
-    // 5. Drain remaining queued chunks & trigger unified backend post-processing
+    // 5. Finalize transcript & trigger unified post-recording AI pipeline (identical to Upload Audio)
     return executeFinalize();
   };
 

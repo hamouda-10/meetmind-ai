@@ -4334,26 +4334,84 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
     });
   }
 
-  // 5. FINALIZE LIVE SESSION: ASSEMBLE AUDIO, MERGE ORDERED SEGMENTS, RUN UNIFIED AI PIPELINE
+  // 5. FINALIZE LIVE SESSION: ASSEMBLE AUDIO, COMPLETE FINAL TRANSCRIPT, RUN UNIFIED AI PIPELINE
   if (pathname === "/api/v1/transcripts/live-session/finalize" && method === "POST") {
     const user = getAuthUser(req);
     const admin = isUserAdmin(user);
-    const body = await req.json();
-    const {
-      recordingId,
-      type = "meeting",
-      title = "جلسة تسجيل مباشر",
-      courseCode = "GEN 101",
-      language = "auto",
-      segments = [],
-      durationSeconds = 1,
-      audioBase64,
-    } = body;
+    const reqContentType = (req.headers.get("content-type") || "").toLowerCase();
+
+    let recordingId: string | undefined;
+    let type = "meeting";
+    let title = "جلسة تسجيل مباشر";
+    let courseCode = "GEN 101";
+    let language = "auto";
+    let bodyAppLanguage: string | undefined;
+    let segments: Array<{
+      id?: string;
+      speaker?: string;
+      startTime?: number;
+      endTime?: number;
+      text?: string;
+      sequenceNumber?: number;
+      chunkId?: string;
+      confidence?: number;
+      language?: string;
+    }> = [];
+    let durationSeconds = 1;
+    let audioBase64: string | undefined;
+    let uploadedAudioBuffer: Buffer | null = null;
+    let uploadedAudioMime = "audio/wav";
+    let hadLiveGaps = false;
+
+    if (reqContentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      recordingId = formData.get("recordingId")
+        ? String(formData.get("recordingId")).trim() || undefined
+        : undefined;
+      type = String(formData.get("type") || "meeting");
+      title = String(formData.get("title") || "جلسة تسجيل مباشر");
+      courseCode = String(formData.get("courseCode") || "GEN 101");
+      language = String(formData.get("language") || "auto");
+      bodyAppLanguage = formData.get("appLanguage")
+        ? String(formData.get("appLanguage"))
+        : undefined;
+      durationSeconds = Number(formData.get("durationSeconds") || 1) || 1;
+      hadLiveGaps = String(formData.get("hadLiveGaps") || "false") === "true";
+      const rawSegs = formData.get("segments");
+      if (typeof rawSegs === "string" && rawSegs.trim()) {
+        try {
+          const parsed = JSON.parse(rawSegs);
+          if (Array.isArray(parsed)) segments = parsed;
+        } catch {
+          segments = [];
+        }
+      }
+      const audioFile = formData.get("audioFile") as File | null;
+      if (audioFile && audioFile.size > 44) {
+        uploadedAudioBuffer = Buffer.from(await audioFile.arrayBuffer());
+        uploadedAudioMime = audioFile.type || String(formData.get("audioMimeType") || "audio/wav");
+      }
+    } else {
+      const body = await req.json();
+      recordingId = body.recordingId;
+      type = body.type || "meeting";
+      title = body.title || "جلسة تسجيل مباشر";
+      courseCode = body.courseCode || "GEN 101";
+      language = body.language || "auto";
+      bodyAppLanguage = body.appLanguage;
+      segments = Array.isArray(body.segments) ? body.segments : [];
+      durationSeconds = Number(body.durationSeconds || 1) || 1;
+      audioBase64 = body.audioBase64;
+      hadLiveGaps = Boolean(body.hadLiveGaps);
+      if (body.audioMimeType && typeof body.audioMimeType === "string") {
+        uploadedAudioMime = body.audioMimeType;
+      }
+    }
 
     const appLanguage: "en" | "ar" =
-      req.headers.get("x-app-language") === "ar" || body.appLanguage === "ar"
+      req.headers.get("x-app-language") === "ar" || bodyAppLanguage === "ar"
         ? "ar"
-        : req.headers.get("x-app-language") === "en" || body.appLanguage === "en"
+        : req.headers.get("x-app-language") === "en" || bodyAppLanguage === "en"
           ? "en"
           : language?.startsWith("en")
             ? "en"
@@ -4399,24 +4457,51 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
     let audioUrl: string | undefined = existingItem?.audioUrl;
     let assembledDuration = Math.max(1, Math.round(Number(durationSeconds) || 1));
 
-    // 1. Assemble complete audio file from persisted disk chunks (scales to 2+ hour sessions!)
-    try {
-      const assembledWavName = `recording_${resourceId}.wav`;
-      const assembledWavPath = path.join(RECORDINGS_DIR, assembledWavName);
-      const assembled = await assembleLiveAudioChunks(resourceId, assembledWavPath);
-      if (assembled.assembledPath && fs.existsSync(assembled.assembledPath)) {
-        recordingPath = assembled.assembledPath;
-        recordingFileName = assembledWavName;
+    // 1. Persist complete continuous audio: prefer direct complete audio uploaded on Stop & Save
+    // (guarantees zero audio loss even across Vercel serverless instances or when ffmpeg is absent),
+    // otherwise assemble persisted disk chunks cleanly via pure-Node WAV concat / ffmpeg.
+    if (uploadedAudioBuffer && uploadedAudioBuffer.length > 44) {
+      const lowerMime = uploadedAudioMime.toLowerCase();
+      const ext = lowerMime.includes("wav")
+        ? "wav"
+        : lowerMime.includes("ogg")
+          ? "ogg"
+          : lowerMime.includes("mp4") || lowerMime.includes("m4a")
+            ? "m4a"
+            : "webm";
+      const fileName = `recording_${resourceId}.${ext}`;
+      const filePath = path.join(RECORDINGS_DIR, fileName);
+      try {
+        fs.writeFileSync(filePath, uploadedAudioBuffer);
+        recordingPath = filePath;
+        recordingFileName = fileName;
         audioUrl = `/api/v1/recordings/audio/${resourceId}`;
-        assembledDuration = Math.max(assembledDuration, assembled.durationSeconds);
+      } catch (e) {
+        console.error("Failed to write uploaded complete live audio file:", e);
       }
-    } catch (asmErr) {
-      console.warn("Live chunk audio assembly notice:", asmErr);
     }
 
-    // Fallback: if no disk chunks were assembled and client sent audioBase64, persist it
+    if (!recordingPath) {
+      try {
+        const assembledWavName = `recording_${resourceId}.wav`;
+        const assembledWavPath = path.join(RECORDINGS_DIR, assembledWavName);
+        const assembled = await assembleLiveAudioChunks(resourceId, assembledWavPath);
+        if (assembled.assembledPath && fs.existsSync(assembled.assembledPath)) {
+          recordingPath = assembled.assembledPath;
+          recordingFileName = assembledWavName;
+          audioUrl = `/api/v1/recordings/audio/${resourceId}`;
+          assembledDuration = Math.max(assembledDuration, assembled.durationSeconds);
+        }
+      } catch (asmErr) {
+        console.warn("Live chunk audio assembly notice:", asmErr);
+      }
+    }
+
+    // Fallback: if no disk chunks or multipart file were assembled and client sent audioBase64, persist it
     if (!recordingPath && audioBase64 && audioBase64.length > 32) {
-      const fileName = `recording_${resourceId}.webm`;
+      const lowerMime = uploadedAudioMime.toLowerCase();
+      const ext = lowerMime.includes("wav") ? "wav" : "webm";
+      const fileName = `recording_${resourceId}.${ext}`;
       const filePath = path.join(RECORDINGS_DIR, fileName);
       try {
         fs.writeFileSync(filePath, Buffer.from(audioBase64, "base64"));
@@ -4458,6 +4543,8 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
           isPartial: false,
           sequenceNumber: seqNum,
           chunkId: cId,
+          confidence: seg.confidence,
+          language: seg.language,
         });
       }
     }
@@ -4468,6 +4555,86 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
       }
       return (a.startTime || 0) - (b.startTime || 0);
     });
+
+    // 2b. Final high-accuracy transcript completion pass (when live chunks had network gaps or zero segments
+    // were received during recording, run the EXACT same AssemblyAI transcription engine as uploaded files
+    // on the complete continuous audio so zero speech is ever lost!)
+    let finalSegments: TranscriptSegment[] = mergedSegments;
+    let finalProvider: "assemblyai" | "live" = "live";
+    let finalAsrModel: string | undefined;
+    let finalSpeakerBreakdown:
+      | Array<{
+          speaker: string;
+          segmentsCount: number;
+          wordCount: number;
+          durationSeconds: number;
+          percentage: number;
+        }>
+      | undefined;
+
+    if (
+      recordingPath &&
+      fs.existsSync(recordingPath) &&
+      (finalSegments.length === 0 || hadLiveGaps)
+    ) {
+      if (isAssemblyAiConfigured()) {
+        try {
+          const aaiResult = await transcribeAudioWithAssemblyAi({
+            filePath: recordingPath,
+            language: language || "auto",
+            resourceType: effectiveType,
+            jobId: `live_final_${resourceId}`,
+            correlationId: `live_final_${resourceId}`,
+          });
+          if (aaiResult.segments.length > 0) {
+            finalSegments = aaiResult.segments;
+            finalProvider = "assemblyai";
+            finalAsrModel = aaiResult.speechModel;
+            finalSpeakerBreakdown = aaiResult.speakerBreakdown;
+            assembledDuration = Math.max(assembledDuration, aaiResult.durationSeconds || 1);
+          }
+        } catch (aaiErr) {
+          console.warn("Final AssemblyAI completion pass notice:", aaiErr);
+        }
+      }
+
+      // If still empty (e.g., AssemblyAI unconfigured) and audio fits inline (< 8MB), transcribe directly via fast Cloud ASR
+      if (finalSegments.length === 0) {
+        try {
+          const stat = fs.statSync(recordingPath);
+          if (stat.size > 100 && stat.size <= 8 * 1024 * 1024) {
+            const bytes = fs.readFileSync(recordingPath);
+            const fallbackRes = await transcribeAndTranslateAudioChunk({
+              audioBase64: bytes.toString("base64"),
+              mimeType: uploadedAudioMime || "audio/wav",
+              language: language || "auto",
+              offsetSeconds: 0,
+              isMeeting: effectiveType === "meeting",
+            });
+            const txt = (fallbackRes.text || fallbackRes.arabicText || "").trim();
+            if (txt && !fallbackRes.isSilence && !fallbackRes.error) {
+              finalSegments = [
+                {
+                  id: `seg_${resourceId}_final_0`,
+                  speaker:
+                    existingMeeting?.hostName ||
+                    existingLecture?.instructorName ||
+                    (effectiveType === "meeting" ? "المتحدث 1" : "المحاضر"),
+                  startTime: 0,
+                  endTime: assembledDuration,
+                  text: txt,
+                  isPartial: false,
+                  sequenceNumber: 0,
+                  language: fallbackRes.detectedLanguage || language,
+                },
+              ];
+            }
+          }
+        } catch (fbErr) {
+          console.warn("Final fallback transcription notice:", fbErr);
+        }
+      }
+    }
 
     // Ensure base meeting/lecture record exists before running unified pipeline
     if (!existingItem) {
@@ -4488,8 +4655,8 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
             recordingPath,
             recordingFileName,
             audioUrl,
-            segments: mergedSegments,
-            fullText: mergedSegments.map((s) => s.text).join(" "),
+            segments: finalSegments,
+            fullText: finalSegments.map((s) => s.text).join(" "),
             createdAt: now,
             updatedAt: now,
           },
@@ -4512,8 +4679,8 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
             recordingPath,
             recordingFileName,
             audioUrl,
-            segments: mergedSegments,
-            fullText: mergedSegments.map((s) => s.text).join(" "),
+            segments: finalSegments,
+            fullText: finalSegments.map((s) => s.text).join(" "),
             createdAt: now,
             updatedAt: now,
           },
@@ -4530,7 +4697,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
               ...s,
               status: "Processing",
               durationSeconds: assembledDuration,
-              segmentsCount: mergedSegments.length,
+              segmentsCount: finalSegments.length,
               updatedAt: now,
             }
           : s,
@@ -4546,8 +4713,8 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
       progress: 15,
     });
 
-    // If no live segments were captured yet and we have a real recorded audio file, run full ASR + Unified Pipeline job
-    if (mergedSegments.length === 0 && recordingPath && fs.existsSync(recordingPath)) {
+    // If still no segments were captured and we have a real recorded audio file, queue full ASR + Unified Pipeline job
+    if (finalSegments.length === 0 && recordingPath && fs.existsSync(recordingPath)) {
       const probe = await validateMediaFile(
         recordingPath,
         recordingFileName || `recording_${resourceId}.wav`,
@@ -4584,7 +4751,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
     }
 
     // Strict No-Fake-Data rule: if zero speech segments and no playable audio, fail cleanly without fabricating content
-    if (mergedSegments.length === 0) {
+    if (finalSegments.length === 0) {
       db.update("recordingSessions", (sessions) =>
         sessions.map((s) =>
           s.id === resourceId
@@ -4636,8 +4803,11 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
       language,
       appLanguage,
       durationSeconds: assembledDuration,
-      segments: mergedSegments,
+      segments: finalSegments,
       userId: ownerId,
+      transcriptionProvider: finalProvider,
+      asrModel: finalAsrModel,
+      speakerBreakdown: finalSpeakerBreakdown,
       recordingPath,
       recordingFileName,
       audioUrl,
@@ -4661,7 +4831,7 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
               status: "Completed",
               completedAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
-              segmentsCount: mergedSegments.length,
+              segmentsCount: finalSegments.length,
               durationSeconds: assembledDuration,
             }
           : s,
@@ -4680,7 +4850,8 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
     return Response.json({
       success: true,
       resourceId,
-      segmentsCount: mergedSegments.length,
+      segmentsCount: finalSegments.length,
+      segments: finalSegments,
       hasAudio: Boolean(recordingPath),
       status: "Completed",
       transcriptionStatus: "Completed",

@@ -3439,6 +3439,111 @@ export function getLiveSessionChunksDir(sessionId: string): string {
  * Concatenates all persisted live audio chunks for a session into one canonical
  * playable audio file using ffmpeg (avoiding multi-hour browser base64 uploads).
  */
+/**
+ * Pure-Node RIFF/WAVE 16-bit PCM concatenator (zero ffmpeg dependency — works on Vercel Serverless
+ * as well as local Node). Returns assembled path + exact duration if all inputs are compatible PCM WAVs.
+ */
+function concatPcmWavFilesPureNode(
+  wavPaths: string[],
+  outputPath: string,
+): { assembledPath: string; durationSeconds: number } | null {
+  const pcmSlices: Buffer[] = [];
+  let sampleRate = 0;
+  let channels = 0;
+  let bitsPerSample = 0;
+  let totalPcmBytes = 0;
+
+  for (const filePath of wavPaths) {
+    try {
+      const buf = fs.readFileSync(filePath);
+      if (
+        buf.length < 44 ||
+        buf.subarray(0, 4).toString("ascii") !== "RIFF" ||
+        buf.subarray(8, 12).toString("ascii") !== "WAVE"
+      ) {
+        return null;
+      }
+
+      let offset = 12;
+      let fmtAudioFormat = 0;
+      let fmtChannels = 0;
+      let fmtSampleRate = 0;
+      let fmtBits = 0;
+      let dataStart = -1;
+      let dataLen = 0;
+
+      while (offset + 8 <= buf.length) {
+        const id = buf.subarray(offset, offset + 4).toString("ascii");
+        const size = buf.readUInt32LE(offset + 4);
+        if (id === "fmt " && offset + 24 <= buf.length) {
+          fmtAudioFormat = buf.readUInt16LE(offset + 8);
+          fmtChannels = buf.readUInt16LE(offset + 10);
+          fmtSampleRate = buf.readUInt32LE(offset + 12);
+          fmtBits = buf.readUInt16LE(offset + 22);
+        } else if (id === "data") {
+          dataStart = offset + 8;
+          dataLen = Math.min(size, buf.length - dataStart);
+          break;
+        }
+        offset += 8 + size + (size % 2);
+      }
+
+      if (
+        fmtAudioFormat !== 1 ||
+        fmtChannels < 1 ||
+        fmtSampleRate < 8000 ||
+        fmtBits !== 16 ||
+        dataStart < 0 ||
+        dataLen <= 0
+      ) {
+        return null;
+      }
+
+      if (sampleRate === 0) {
+        sampleRate = fmtSampleRate;
+        channels = fmtChannels;
+        bitsPerSample = fmtBits;
+      } else if (
+        fmtSampleRate !== sampleRate ||
+        fmtChannels !== channels ||
+        fmtBits !== bitsPerSample
+      ) {
+        return null;
+      }
+
+      pcmSlices.push(buf.subarray(dataStart, dataStart + dataLen));
+      totalPcmBytes += dataLen;
+    } catch {
+      return null;
+    }
+  }
+
+  if (pcmSlices.length === 0 || totalPcmBytes === 0 || sampleRate === 0) {
+    return null;
+  }
+
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + totalPcmBytes, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(totalPcmBytes, 40);
+
+  fs.writeFileSync(outputPath, Buffer.concat([header, ...pcmSlices]));
+  const durationSeconds = Math.max(1, Math.round(totalPcmBytes / byteRate));
+  return { assembledPath: outputPath, durationSeconds };
+}
+
 export async function assembleLiveAudioChunks(
   sessionId: string,
   outputPath: string,
@@ -3508,6 +3613,12 @@ export async function assembleLiveAudioChunks(
 
   if (normalizedList.length === 0) {
     return { durationSeconds: 0 };
+  }
+
+  // Fast pure-Node PCM WAV concat (works on Vercel serverless where ffmpeg is unavailable, and in ~2ms locally)
+  const pureNodeResult = concatPcmWavFilesPureNode(normalizedList, outputPath);
+  if (pureNodeResult) {
+    return pureNodeResult;
   }
 
   if (normalizedList.length === 1) {

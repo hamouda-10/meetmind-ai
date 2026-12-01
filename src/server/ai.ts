@@ -9,6 +9,7 @@ import { z } from "zod";
 import { db, TranscriptSegment, MindMapNode } from "./db";
 import { getDataDir } from "./storage";
 import { transcribeAudioWithLocalWhisper } from "./whisper-asr";
+import { isAssemblyAiConfigured, transcribeAudioWithAssemblyAi } from "./assemblyai";
 import {
   categorizeAiError,
   executeWithRetryAndFallback,
@@ -878,8 +879,95 @@ function detectLanguageLabelFromText(text: string, hint: string): string {
   const en = (text.match(/[a-zA-Z]/g) || []).length;
   if (ar > 4 && en > 4) return "Mixed (AR/EN)";
   if (ar > 0) return hint === "ar-SA" ? "العربية الفصحى" : "العربية (Arabic)";
+  if (hint === "ar-EG" || hint === "ar-SA" || hint === "mixed") {
+    return hint === "mixed"
+      ? "Mixed (AR/EN)"
+      : hint === "ar-SA"
+        ? "العربية الفصحى"
+        : "العربية (Arabic)";
+  }
   if (en > 0) return "English";
   return hint === "auto" ? "Auto-Detect" : hint;
+}
+
+/**
+ * Computes exact RMS energy (0..1) of a 16-bit PCM RIFF/WAV buffer in <0.1ms.
+ * Returns null if the buffer is not a standard 16-bit PCM WAV file.
+ */
+function computeWavPcmRms(bytes: Buffer): number | null {
+  if (
+    bytes.length < 48 ||
+    bytes.subarray(0, 4).toString("ascii") !== "RIFF" ||
+    bytes.subarray(8, 12).toString("ascii") !== "WAVE"
+  ) {
+    return null;
+  }
+  let offset = 12;
+  let audioFormat = 1;
+  let bitsPerSample = 16;
+  let dataOffset = -1;
+  let dataSize = 0;
+
+  while (offset + 8 <= bytes.length) {
+    const id = bytes.subarray(offset, offset + 4).toString("ascii");
+    const size = bytes.readUInt32LE(offset + 4);
+    if (id === "fmt " && offset + 24 <= bytes.length) {
+      audioFormat = bytes.readUInt16LE(offset + 8);
+      bitsPerSample = bytes.readUInt16LE(offset + 22);
+    } else if (id === "data") {
+      dataOffset = offset + 8;
+      dataSize = Math.min(size, bytes.length - dataOffset);
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+
+  if (audioFormat !== 1 || bitsPerSample !== 16 || dataOffset < 0 || dataSize < 4) {
+    return null;
+  }
+
+  const sampleCount = Math.floor(dataSize / 2);
+  let sumSq = 0;
+  for (let i = 0; i < sampleCount; i++) {
+    const s = bytes.readInt16LE(dataOffset + i * 2) / 32768;
+    sumSq += s * s;
+  }
+  return Math.sqrt(sumSq / sampleCount);
+}
+
+/**
+ * Removes duplicated boundary words if the beginning of `incoming` repeats
+ * the tail of `recentContext` due to short acoustic overlap between live windows.
+ */
+function trimOverlapPrefix(incoming: string, recentContext?: string): string {
+  const cleanIn = incoming.trim();
+  const cleanCtx = (recentContext || "").trim();
+  if (!cleanIn || !cleanCtx) return cleanIn;
+
+  const ctxWords = cleanCtx.split(/\s+/);
+  const inWords = cleanIn.split(/\s+/);
+  const norm = (w: string) =>
+    w
+      .toLowerCase()
+      .replace(/[.,!?؟،؛:"'()[\]{}]/g, "")
+      .trim();
+
+  const maxOverlap = Math.min(6, ctxWords.length, inWords.length);
+  for (let len = maxOverlap; len >= 2; len--) {
+    let matches = true;
+    for (let i = 0; i < len; i++) {
+      const a = norm(ctxWords[ctxWords.length - len + i]);
+      const b = norm(inWords[i]);
+      if (!a || !b || a !== b) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      return inWords.slice(len).join(" ").trim();
+    }
+  }
+  return cleanIn;
 }
 
 export async function transcribeAndTranslateAudioChunk(params: {
@@ -910,8 +998,28 @@ export async function transcribeAndTranslateAudioChunk(params: {
   const rawAudioBytes =
     audioBase64 && audioBase64.length > 64 ? Buffer.from(audioBase64, "base64") : null;
 
-  // 1. Prefer Python FastAPI whisper/audio service when configured and audio bytes exist
-  if (AI_SERVICE_URL && rawAudioBytes && rawAudioBytes.length > 100) {
+  if (!rawAudioBytes || rawAudioBytes.length < 100) {
+    return {
+      arabicText: "",
+      text: "",
+      detectedLanguage: language || "auto",
+      isSilence: true,
+    };
+  }
+
+  // 0. Zero-cost pure-PCM silence gate: prevents wasted API calls and ASR hallucinations on silent clips
+  const pcmRms = computeWavPcmRms(rawAudioBytes);
+  if (pcmRms !== null && pcmRms < 0.0018) {
+    return {
+      arabicText: "",
+      text: "",
+      detectedLanguage: language || "auto",
+      isSilence: true,
+    };
+  }
+
+  // 1. Prefer Python FastAPI whisper/audio service when explicitly configured
+  if (AI_SERVICE_URL && rawAudioBytes.length > 100) {
     try {
       const safeMime = mimeType.split(";")[0].trim() || "audio/webm";
       const ext = safeMime.includes("wav")
@@ -931,7 +1039,7 @@ export async function transcribeAndTranslateAudioChunk(params: {
       const resp = await fetch(`${AI_SERVICE_URL}/api/v1/transcribe-chunk`, {
         method: "POST",
         body: form,
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(15000),
       });
       if (resp.ok) {
         const data = (await resp.json()) as {
@@ -944,7 +1052,10 @@ export async function transcribeAndTranslateAudioChunk(params: {
           .filter(Boolean)
           .join(" ")
           .trim();
-        const finalTxt = segmentText || (data.full_text || "").trim();
+        const finalTxt = trimOverlapPrefix(
+          segmentText || (data.full_text || "").trim(),
+          recentContext,
+        );
         if (finalTxt) {
           return {
             arabicText: finalTxt,
@@ -955,11 +1066,63 @@ export async function transcribeAndTranslateAudioChunk(params: {
         }
       }
     } catch {
-      // Fall through cleanly to Gemini real ASR
+      // Fall through cleanly to fast Cloud ASR
     }
   }
 
-  // Local ONNX Whisper real ASR helper for live microphone chunks whenever Gemini ASR is unavailable
+  // Real AssemblyAI cloud ASR fallback for live chunks (high accuracy Arabic + mixed EN, works on Vercel)
+  const runAssemblyAiLiveChunk = async (): Promise<{
+    arabicText: string;
+    text: string;
+    detectedLanguage: string;
+    isSilence?: boolean;
+    error?: string;
+    retryable?: boolean;
+  } | null> => {
+    if (!isAssemblyAiConfigured()) return null;
+    const tmpId = `live_aai_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const safeMime = (mimeType || "audio/wav").toLowerCase();
+    const ext = safeMime.includes("wav") ? ".wav" : safeMime.includes("ogg") ? ".ogg" : ".webm";
+    const tmpPath = path.join(os.tmpdir(), `${tmpId}${ext}`);
+    try {
+      fs.writeFileSync(tmpPath, rawAudioBytes);
+      const aaiRes = await transcribeAudioWithAssemblyAi({
+        filePath: tmpPath,
+        language: language || "auto",
+        resourceType: isMeeting ? "meeting" : "lecture",
+        jobId: tmpId,
+        correlationId: tmpId,
+      });
+      const text = trimOverlapPrefix(
+        (aaiRes.fullText || aaiRes.rawTranscript || "").trim(),
+        recentContext,
+      );
+      if (!text) {
+        return {
+          arabicText: "",
+          text: "",
+          detectedLanguage: language || "auto",
+          isSilence: true,
+        };
+      }
+      return {
+        arabicText: text,
+        text,
+        detectedLanguage: detectLanguageLabelFromText(text, language),
+        isSilence: false,
+      };
+    } catch {
+      return null;
+    } finally {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // best-effort temp cleanup
+      }
+    }
+  };
+
+  // Local ONNX Whisper real ASR helper ONLY when running locally and cloud ASR is unavailable
   const runLocalWhisperLiveChunk = async (): Promise<{
     arabicText: string;
     text: string;
@@ -968,12 +1131,14 @@ export async function transcribeAndTranslateAudioChunk(params: {
     error?: string;
     retryable?: boolean;
   }> => {
-    if (!rawAudioBytes || rawAudioBytes.length < 100) {
+    // Never attempt heavy local ONNX Whisper downloads/inference inside Vercel serverless functions
+    if (process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV)) {
       return {
         arabicText: "",
         text: "",
         detectedLanguage: language || "auto",
-        isSilence: true,
+        error: "Cloud live transcription temporarily unavailable. Audio is buffered safely.",
+        retryable: true,
       };
     }
     const normalized = await normalizeLiveAudioChunkToWav(rawAudioBytes, mimeType);
@@ -989,7 +1154,15 @@ export async function transcribeAndTranslateAudioChunk(params: {
         jobId: tmpId,
       });
       if (whisperRes.segments.length > 0) {
-        const text = whisperRes.fullText.trim();
+        const text = trimOverlapPrefix(whisperRes.fullText.trim(), recentContext);
+        if (!text) {
+          return {
+            arabicText: "",
+            text: "",
+            detectedLanguage: language || "auto",
+            isSilence: true,
+          };
+        }
         return {
           arabicText: text,
           text,
@@ -1032,16 +1205,9 @@ export async function transcribeAndTranslateAudioChunk(params: {
 
   const ai = getGeminiClient();
   if (!ai) {
+    const aaiFallback = await runAssemblyAiLiveChunk();
+    if (aaiFallback) return aaiFallback;
     return await runLocalWhisperLiveChunk();
-  }
-
-  if (!rawAudioBytes || rawAudioBytes.length < 100) {
-    return {
-      arabicText: "",
-      text: "",
-      detectedLanguage: language || "auto",
-      isSilence: true,
-    };
   }
 
   try {
@@ -1049,30 +1215,28 @@ export async function transcribeAndTranslateAudioChunk(params: {
     const normalizedBase64 = normalized.bytes.toString("base64");
 
     const langInstruction =
-      language === "ar-forced"
-        ? "Transcribe in Modern Standard Arabic while preserving exact English technical terms (API, Backend, .NET, React, Python, FastAPI, SignalR, SQL Server)."
+      language === "ar-forced" || language === "ar-SA"
+        ? "Transcribe faithfully verbatim in Modern Standard Arabic while preserving exact English technical terms (embedded system, Arduino, Raspberry Pi, IoT, API, backend, frontend, .NET, C#, JavaScript, React, Python, FastAPI, SignalR, SQL Server, database, AI, machine learning)."
         : language.startsWith("en")
           ? "Transcribe faithfully verbatim in English without translating to another language."
           : language === "ar-EG"
-            ? "Transcribe faithfully verbatim in Arabic (Egyptian Arabic or MSA as spoken) and preserve any embedded English technical terms (API, Backend, .NET, React, Python, FastAPI, SignalR, SQL Server) exactly in English."
-            : "Auto-detect the spoken language (Arabic dialects including Egyptian/MSA/Gulf/Levantine, English, or mixed Arabic+English) and transcribe faithfully verbatim. Preserve embedded English technical terms without translating them.";
+            ? "Transcribe faithfully verbatim in Egyptian Arabic (or MSA as spoken) and preserve any embedded English technical terms (embedded system, Arduino, Raspberry Pi, IoT, API, backend, frontend, .NET, C#, JavaScript, React, Python, FastAPI, SignalR, SQL Server, database, AI, machine learning) exactly in English."
+            : "The speaker may speak Egyptian Arabic, Modern Standard Arabic, English, or mixed Arabic + English with technical terminology. Transcribe faithfully verbatim in the exact language(s) spoken. Keep Arabic in Arabic script and keep embedded English technical terms (embedded system, Arduino, Raspberry Pi, IoT, API, backend, frontend, .NET, C#, JavaScript, database, AI, machine learning) in exact English spelling without translating them.";
 
     const contextHint = recentContext
-      ? `Previous spoken context (do NOT repeat this context, transcribe ONLY new speech in this clip): "${recentContext.slice(-220)}"`
+      ? `Previous spoken context (for continuity only — do NOT repeat words already in this context; transcribe ONLY new speech in this clip): "${recentContext.slice(-200)}"`
       : "Start of live recording session.";
 
     const promptText = `Transcribe this real live microphone audio clip verbatim.
 ${langInstruction}
 ${contextHint}
 Strict rules:
-1. Return ONLY the exact words spoken in THIS audio clip with proper punctuation. No speaker labels, no timestamps, no explanations.
-2. NEVER invent, guess, or hallucinate words not actually present in the audio.
-3. If this audio clip contains only silence, breathing, or background noise with no intelligible human speech, reply with exact token: [SILENCE]
+1. Return ONLY the exact words spoken in THIS audio clip with natural punctuation. No speaker labels, no timestamps, no explanations.
+2. NEVER invent, guess, or hallucinate words or English phrases not actually spoken in the audio.
+3. If this audio clip contains only silence, breathing, pure tones, music, or background noise with no intelligible human speech, reply with exact token: [SILENCE]
 4. For mixed Arabic/English speech: preserve BOTH languages exactly as spoken — do NOT translate Arabic to English or English to Arabic.
-5. Preserve proper nouns (people names, company names, product names, place names) exactly as spoken — do NOT translate or transliterate them.
-6. Preserve numbers, dates, percentages, and monetary values EXACTLY as spoken (e.g. "50%", "2024", "$500", "١٥٪").
-7. If a word is genuinely inaudible or unclear, write [unclear] in its place — do NOT guess or invent a word.
-8. Never add words, fillers, or explanations that were not spoken in the audio.`;
+5. Preserve proper nouns, university terms, abbreviations, and numbers EXACTLY as spoken.
+6. Never add filler phrases, apologies, or commentary.`;
 
     const audioPart = {
       inlineData: {
@@ -1081,6 +1245,8 @@ Strict rules:
       },
     };
 
+    // Use fast multimodal gemini-3.5-flash-lite primary -> gemini-3.5-flash fallback with ThinkingLevel.MINIMAL
+    // (eliminates 404 on gemini-3.5-transcribe and 429 rate-limit stalls on gemini-3.5-flash during continuous recording)
     const config = getGeminiConfig();
     const { result: response } = await executeWithRetryAndFallback(
       "transcribeAndTranslateAudioChunk",
@@ -1090,14 +1256,16 @@ Strict rules:
           contents: {
             parts: [audioPart, { text: promptText }],
           },
-          ...(model === config.textModel || model === config.fallbackTextModel
-            ? { config: { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } } }
-            : {}),
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+            temperature: 0,
+          },
         });
       },
       {
-        primaryModel: config.asrModel,
-        fallbackModel: config.fallbackAsrModel,
+        primaryModel: config.chatModel,
+        fallbackModel: config.fallbackChatModel,
+        timeoutMs: 14_000,
       },
     );
 
@@ -1109,7 +1277,8 @@ Strict rules:
       trimmed === "[صمت]" ||
       trimmed === "[]" ||
       trimmed.toLowerCase() === "[silence]" ||
-      trimmed.toLowerCase() === "silence";
+      trimmed.toLowerCase() === "silence" ||
+      trimmed.toLowerCase() === "[unclear]";
 
     if (isSilenceToken) {
       return {
@@ -1120,13 +1289,23 @@ Strict rules:
       };
     }
 
-    const cleaned = trimmed
+    const cleanedRaw = trimmed
       .replace(/^```(?:text|txt)?\s*/i, "")
       .replace(/\s*```$/i, "")
       .replace(/^(English|Translation|Speaker|Arabic|Transcript):\s*/i, "")
       .trim();
 
-    if (!cleaned || cleaned.toLowerCase().includes("[silence]") || cleaned === "[صمت]") {
+    if (!cleanedRaw || cleanedRaw.toLowerCase().includes("[silence]") || cleanedRaw === "[صمت]") {
+      return {
+        arabicText: "",
+        text: "",
+        detectedLanguage: language === "auto" ? "Auto-Detect" : language,
+        isSilence: true,
+      };
+    }
+
+    const cleaned = trimOverlapPrefix(cleanedRaw, recentContext);
+    if (!cleaned) {
       return {
         arabicText: "",
         text: "",
@@ -1155,15 +1334,19 @@ Strict rules:
       level: "warn",
       event: "transcription_chunk_error",
       operation: "transcribeAndTranslateAudioChunk",
-      model: getGeminiConfig().asrModel,
+      model: getGeminiConfig().chatModel,
       status,
       finalFailureReason: msg,
     });
 
-    // Fallback to REAL local Whisper ONNX ASR when Gemini cloud ASR fails/is depleted
+    // Try real AssemblyAI cloud ASR before any local fallback (keeps accuracy high on Vercel & locally)
     if (isBillingDepleted || isAuthOrConfig || retryable) {
       if (isBillingDepleted || isAuthOrConfig) {
-        suspendCloudGeminiTemporarily(10 * 60 * 1000);
+        suspendCloudGeminiTemporarily(60 * 1000);
+      }
+      const aaiFallback = await runAssemblyAiLiveChunk();
+      if (aaiFallback && !aaiFallback.error) {
+        return aaiFallback;
       }
       const localFallback = await runLocalWhisperLiveChunk();
       if (!localFallback.error) {

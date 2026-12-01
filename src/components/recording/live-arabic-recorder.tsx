@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import {
   Mic,
   Square,
@@ -38,7 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLiveTranscription } from "@/hooks/use-live-transcription";
+import { useLiveTranscription, type LiveTranscriptSegment } from "@/hooks/use-live-transcription";
 import { api } from "@/lib/api-client";
 import { useTranslation } from "@/lib/i18n";
 import { toast } from "sonner";
@@ -64,6 +64,217 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+interface LiveTranscriptBodyProps {
+  visibleSegments: LiveTranscriptSegment[];
+  totalFilteredCount: number;
+  interimText: string;
+  isRecording: boolean;
+  isArabic: boolean;
+  isRtl: boolean;
+  viewMode: "continuous" | "cards";
+  speakerName: string;
+  editingSegId: string | null;
+  editingText: string;
+  onShowAll: () => void;
+  onStartEdit: (segId: string, text: string) => void;
+  onEditTextChange: (text: string) => void;
+  onCancelEdit: () => void;
+  onSaveEdit: (segId: string) => void;
+}
+
+// Memoized transcript body so 8Hz audio-meter and 1Hz timer ticks NEVER re-render long live transcripts
+const LiveTranscriptBody = memo(function LiveTranscriptBody({
+  visibleSegments,
+  totalFilteredCount,
+  interimText,
+  isRecording,
+  isArabic,
+  isRtl,
+  viewMode,
+  speakerName,
+  editingSegId,
+  editingText,
+  onShowAll,
+  onStartEdit,
+  onEditTextChange,
+  onCancelEdit,
+  onSaveEdit,
+}: LiveTranscriptBodyProps) {
+  return (
+    <>
+      {totalFilteredCount === 0 && !interimText && (
+        <div className="flex flex-col items-center justify-center h-44 text-muted-foreground text-center space-y-2">
+          <Mic className="h-8 w-8 text-primary/40 animate-pulse" />
+          <p className="text-sm font-medium">
+            {isRecording
+              ? isArabic
+                ? "جاري الاستماع وتفريغ الكلام فور تحدثك..."
+                : "Listening and transcribing speech in real time..."
+              : isArabic
+                ? "انقر على زر 'بدء التسجيل المباشر' للبدء في التحدث"
+                : "Click 'Start Live Recording' to begin speaking"}
+          </p>
+          <p className="text-xs text-muted-foreground max-w-md">
+            {isArabic
+              ? "تحدث بلغتك المختارة وسيظهر التفريغ مباشرة هنا مع التمييز بين النص المؤقت والنص المعتمد."
+              : "Speak in your preferred language and the live transcript will stream here with real-time word detection."}
+          </p>
+        </div>
+      )}
+
+      {totalFilteredCount > visibleSegments.length && (
+        <div className="flex justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onShowAll}
+            className="h-7 text-[11px] cursor-pointer"
+          >
+            {isArabic
+              ? `عرض المقاطع السابقة (${totalFilteredCount - visibleSegments.length})`
+              : `Show ${totalFilteredCount - visibleSegments.length} earlier segments`}
+          </Button>
+        </div>
+      )}
+
+      {/* Mode 1: Unified Continuous Text (Default) */}
+      {viewMode === "continuous" && (visibleSegments.length > 0 || interimText) && (
+        <div
+          className={`p-3 bg-secondary/15 rounded-xl border border-border/40 ${isRtl ? "text-right" : "text-left"} leading-loose select-text text-sm md:text-base font-sans font-medium text-foreground/90`}
+        >
+          {visibleSegments.map((seg, idx) => (
+            <span key={seg.id} className="inline">
+              <span className="inline-flex items-center gap-1 mx-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border border-border/50 bg-secondary/70 text-primary align-baseline select-none">
+                [{formatTimer(seg.startTime)}]
+              </span>
+              <span>{seg.text}</span>
+              {idx < visibleSegments.length - 1 ? " " : ""}
+            </span>
+          ))}
+
+          {/* Interim realtime words trailing */}
+          {interimText && (
+            <span className="inline mx-1 text-primary font-bold italic animate-pulse">
+              {" "}
+              {interimText}...
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Mode 2: Detailed Speaker Segments */}
+      {viewMode === "cards" && (
+        <div className="space-y-3">
+          {visibleSegments.map((seg) => {
+            const isEditing = editingSegId === seg.id;
+            return (
+              <div
+                key={seg.id}
+                className="group relative rounded-xl border border-border/60 bg-secondary/20 p-3 hover:border-primary/40 transition-colors"
+              >
+                <div className="flex items-center justify-between mb-1.5 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {!isEditing && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 cursor-pointer"
+                        onClick={() => onStartEdit(seg.id, seg.text)}
+                      >
+                        <Edit2 className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {typeof seg.confidence === "number" && (
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {Math.round(seg.confidence * 100)}%
+                      </span>
+                    )}
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] ${
+                        seg.isFinal
+                          ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10"
+                          : "border-amber-500/40 text-amber-400 bg-amber-500/10"
+                      }`}
+                    >
+                      {seg.isFinal ? (isArabic ? "معتمد" : "Final") : isArabic ? "مؤقت" : "Partial"}
+                    </Badge>
+                    <span className="font-mono text-[11px] bg-background/60 px-1.5 py-0.5 rounded text-foreground/80">
+                      [{formatTimer(seg.startTime)} - {formatTimer(seg.endTime)}]
+                    </span>
+                    <Badge variant="outline" className="text-[11px] font-semibold text-primary">
+                      {seg.speaker}
+                    </Badge>
+                  </div>
+                </div>
+
+                {isEditing ? (
+                  <div className="space-y-2">
+                    <Input
+                      value={editingText}
+                      onChange={(e) => onEditTextChange(e.target.value)}
+                      className={`text-sm bg-background/80 ${isRtl ? "text-right" : "text-left"}`}
+                      autoFocus
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={onCancelEdit}
+                        className="h-7 text-xs"
+                      >
+                        <X className="h-3.5 w-3.5 mr-1" /> {isArabic ? "إلغاء" : "Cancel"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="gradient-primary text-primary-foreground h-7 text-xs"
+                        onClick={() => onSaveEdit(seg.id)}
+                      >
+                        <Check className="h-3.5 w-3.5 mr-1" /> {isArabic ? "حفظ" : "Save"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p
+                    className={`text-sm text-foreground/95 leading-relaxed font-sans font-medium ${isRtl ? "text-right" : "text-left"} select-text`}
+                  >
+                    {seg.text}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Interim In-Progress Segment */}
+          {interimText && (
+            <div
+              className={`rounded-xl border border-primary/40 bg-primary/5 p-3 animate-pulse ${isRtl ? "text-right" : "text-left"}`}
+            >
+              <div
+                className={`flex items-center ${isRtl ? "justify-end" : "justify-start"} gap-2 mb-1`}
+              >
+                <span className="text-[10px] text-primary/80 font-medium">
+                  {isArabic ? "جاري المواءمة الفورية..." : "Live streaming words..."}
+                </span>
+                <Badge variant="secondary" className="text-[10px] bg-primary/20 text-primary">
+                  {speakerName} ({isArabic ? "مباشر" : "live"})
+                </Badge>
+              </div>
+              <p className="text-sm italic text-foreground/80 font-sans leading-relaxed">
+                {interimText}...
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+});
 
 export function LiveArabicRecorder({
   open,
@@ -109,7 +320,6 @@ export function LiveArabicRecorder({
     segments,
     interimText,
     detectedLanguage,
-    isProcessingChunk,
     recordingId,
     audioLevels,
     error,
@@ -139,7 +349,7 @@ export function LiveArabicRecorder({
     speakerName,
     language: selectedLanguage,
     selectedDeviceId,
-    chunkDurationMs: 3500,
+    chunkDurationMs: 7500,
     checkRecovery: open,
     onError: (err) => toast.error(err),
   });
@@ -374,30 +584,48 @@ export function LiveArabicRecorder({
   };
 
   // Save manual inline edit (and persist to active backend session)
-  const handleSaveEdit = (segId: string) => {
-    if (!editingText.trim()) return;
-    const updated = segments.map((s) => (s.id === segId ? { ...s, text: editingText.trim() } : s));
-    setSegments(updated);
+  const handleSaveEdit = useCallback(
+    (segId: string) => {
+      if (!editingText.trim()) return;
+      const updated = segments.map((s) =>
+        s.id === segId ? { ...s, text: editingText.trim() } : s,
+      );
+      setSegments(updated);
+      setEditingSegId(null);
+      if (recordingId) {
+        void api
+          .updateTranscript(
+            recordingId,
+            updated.map((s) => ({
+              id: s.id,
+              speaker: s.speaker,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              text: s.text,
+              isPartial: false,
+              sequenceNumber: s.sequenceNumber,
+              chunkId: s.chunkId,
+            })),
+          )
+          .catch(() => {});
+      }
+      toast.success(isArabic ? "تم تحديث النص" : "Transcript updated");
+    },
+    [editingText, isArabic, recordingId, segments, setSegments],
+  );
+
+  const handleStartEdit = useCallback((segId: string, text: string) => {
+    setEditingSegId(segId);
+    setEditingText(text);
+  }, []);
+
+  const handleCancelEdit = useCallback(() => {
     setEditingSegId(null);
-    if (recordingId) {
-      void api
-        .updateTranscript(
-          recordingId,
-          updated.map((s) => ({
-            id: s.id,
-            speaker: s.speaker,
-            startTime: s.startTime,
-            endTime: s.endTime,
-            text: s.text,
-            isPartial: false,
-            sequenceNumber: s.sequenceNumber,
-            chunkId: s.chunkId,
-          })),
-        )
-        .catch(() => {});
-    }
-    toast.success(isArabic ? "تم تحديث النص" : "Transcript updated");
-  };
+  }, []);
+
+  const handleShowAllSegments = useCallback(() => {
+    setShowAllLiveSegments(true);
+  }, []);
 
   const [showAllLiveSegments, setShowAllLiveSegments] = useState(false);
 
@@ -887,12 +1115,45 @@ export function LiveArabicRecorder({
               ))}
             </div>
 
-            {isProcessingChunk && (
-              <span className="text-[11px] text-muted-foreground flex items-center gap-1 animate-pulse">
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                {isArabic ? "معالجة المقطع الصوتي..." : "Processing audio chunk..."}
+            {/* Continuous Recording & Post-Stop Phase Status (never shows blocking chunk stalls) */}
+            {isRecording && !isPaused && (
+              <span className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    stateMachine === "RECONNECTING_TRANSCRIPTION"
+                      ? "bg-amber-400 animate-pulse"
+                      : "bg-emerald-500 animate-pulse"
+                  }`}
+                />
+                {stateMachine === "RECONNECTING_TRANSCRIPTION"
+                  ? isArabic
+                    ? "جاري استعادة التفريغ — التسجيل الصوتي مستمر..."
+                    : "Reconnecting transcription — recording continues..."
+                  : isArabic
+                    ? "جاري الاستماع وتفريغ الكلام..."
+                    : "Listening and transcribing..."}
               </span>
             )}
+            {!isRecording &&
+              (stateMachine === "FINALIZING" ||
+                stateMachine === "TRANSCRIBING_FINAL" ||
+                stateMachine === "ANALYZING" ||
+                isFinishing) && (
+                <span className="text-[11px] text-primary flex items-center gap-1.5 font-medium">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  {stateMachine === "FINALIZING"
+                    ? isArabic
+                      ? "جاري إنهاء وحفظ الصوت..."
+                      : "Finalizing audio..."
+                    : stateMachine === "TRANSCRIBING_FINAL"
+                      ? isArabic
+                        ? "جاري إتمام التفريغ النصي..."
+                        : "Finalizing transcript..."
+                      : isArabic
+                        ? "جاري تشغيل التحليل الذكي الكامل..."
+                        : "Running full AI analysis..."}
+                </span>
+              )}
           </div>
 
           <div className="flex items-center gap-2 text-xs">
@@ -981,184 +1242,23 @@ export function LiveArabicRecorder({
           onScroll={handleTranscriptScroll}
           className={`flex-1 overflow-y-auto space-y-3 p-4 rounded-xl border border-border/50 bg-background/40 min-h-[240px] ${isRtl ? "text-right" : "text-left"}`}
         >
-          {filteredSegments.length === 0 && !interimText && (
-            <div className="flex flex-col items-center justify-center h-44 text-muted-foreground text-center space-y-2">
-              <Mic className="h-8 w-8 text-primary/40 animate-pulse" />
-              <p className="text-sm font-medium">
-                {isRecording
-                  ? isArabic
-                    ? "جاري الاستماع وتفريغ الكلام فور تحدثك..."
-                    : "Listening and transcribing speech in real time..."
-                  : isArabic
-                    ? "انقر على زر 'بدء التسجيل المباشر' للبدء في التحدث"
-                    : "Click 'Start Live Recording' to begin speaking"}
-              </p>
-              <p className="text-xs text-muted-foreground max-w-md">
-                {isArabic
-                  ? "تحدث بلغتك المختارة وسيظهر التفريغ مباشرة هنا مع التمييز بين النص المؤقت والنص المعتمد."
-                  : "Speak in your preferred language and the live transcript will stream here with real-time word detection."}
-              </p>
-            </div>
-          )}
-
-          {filteredSegments.length > visibleSegments.length && (
-            <div className="flex justify-center">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowAllLiveSegments(true)}
-                className="h-7 text-[11px] cursor-pointer"
-              >
-                {isArabic
-                  ? `عرض المقاطع السابقة (${filteredSegments.length - visibleSegments.length})`
-                  : `Show ${filteredSegments.length - visibleSegments.length} earlier segments`}
-              </Button>
-            </div>
-          )}
-
-          {/* Mode 1: Unified Continuous Text (Default) */}
-          {viewMode === "continuous" && (visibleSegments.length > 0 || interimText) && (
-            <div
-              className={`p-3 bg-secondary/15 rounded-xl border border-border/40 ${isRtl ? "text-right" : "text-left"} leading-loose select-text text-sm md:text-base font-sans font-medium text-foreground/90`}
-            >
-              {visibleSegments.map((seg, idx) => (
-                <span key={seg.id} className="inline">
-                  <span className="inline-flex items-center gap-1 mx-1 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border border-border/50 bg-secondary/70 text-primary align-baseline select-none">
-                    [{formatTimer(seg.startTime)}]
-                  </span>
-                  <span>{seg.text}</span>
-                  {idx < visibleSegments.length - 1 ? " " : ""}
-                </span>
-              ))}
-
-              {/* Interim realtime words trailing */}
-              {interimText && (
-                <span className="inline mx-1 text-primary font-bold italic animate-pulse">
-                  {" "}
-                  {interimText}...
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Mode 2: Detailed Speaker Segments */}
-          {viewMode === "cards" && (
-            <div className="space-y-3">
-              {visibleSegments.map((seg) => {
-                const isEditing = editingSegId === seg.id;
-                return (
-                  <div
-                    key={seg.id}
-                    className="group relative rounded-xl border border-border/60 bg-secondary/20 p-3 hover:border-primary/40 transition-colors"
-                  >
-                    <div className="flex items-center justify-between mb-1.5 text-xs text-muted-foreground">
-                      <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                        {!isEditing && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 cursor-pointer"
-                            onClick={() => {
-                              setEditingSegId(seg.id);
-                              setEditingText(seg.text);
-                            }}
-                          >
-                            <Edit2 className="h-3 w-3" />
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {typeof seg.confidence === "number" && (
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {Math.round(seg.confidence * 100)}%
-                          </span>
-                        )}
-                        <Badge
-                          variant="outline"
-                          className={`text-[10px] ${
-                            seg.isFinal
-                              ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10"
-                              : "border-amber-500/40 text-amber-400 bg-amber-500/10"
-                          }`}
-                        >
-                          {seg.isFinal
-                            ? isArabic
-                              ? "معتمد"
-                              : "Final"
-                            : isArabic
-                              ? "مؤقت"
-                              : "Partial"}
-                        </Badge>
-                        <span className="font-mono text-[11px] bg-background/60 px-1.5 py-0.5 rounded text-foreground/80">
-                          [{formatTimer(seg.startTime)} - {formatTimer(seg.endTime)}]
-                        </span>
-                        <Badge variant="outline" className="text-[11px] font-semibold text-primary">
-                          {seg.speaker}
-                        </Badge>
-                      </div>
-                    </div>
-
-                    {isEditing ? (
-                      <div className="space-y-2">
-                        <Input
-                          value={editingText}
-                          onChange={(e) => setEditingText(e.target.value)}
-                          className={`text-sm bg-background/80 ${isRtl ? "text-right" : "text-left"}`}
-                          autoFocus
-                        />
-                        <div className="flex justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setEditingSegId(null)}
-                            className="h-7 text-xs"
-                          >
-                            <X className="h-3.5 w-3.5 mr-1" /> {isArabic ? "إلغاء" : "Cancel"}
-                          </Button>
-                          <Button
-                            size="sm"
-                            className="gradient-primary text-primary-foreground h-7 text-xs"
-                            onClick={() => handleSaveEdit(seg.id)}
-                          >
-                            <Check className="h-3.5 w-3.5 mr-1" /> {isArabic ? "حفظ" : "Save"}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p
-                        className={`text-sm text-foreground/95 leading-relaxed font-sans font-medium ${isRtl ? "text-right" : "text-left"} select-text`}
-                      >
-                        {seg.text}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-
-              {/* Interim In-Progress Segment */}
-              {interimText && (
-                <div
-                  className={`rounded-xl border border-primary/40 bg-primary/5 p-3 animate-pulse ${isRtl ? "text-right" : "text-left"}`}
-                >
-                  <div
-                    className={`flex items-center ${isRtl ? "justify-end" : "justify-start"} gap-2 mb-1`}
-                  >
-                    <span className="text-[10px] text-primary/80 font-medium">
-                      {isArabic ? "جاري المواءمة الفورية..." : "Live streaming words..."}
-                    </span>
-                    <Badge variant="secondary" className="text-[10px] bg-primary/20 text-primary">
-                      {speakerName} ({isArabic ? "مباشر" : "live"})
-                    </Badge>
-                  </div>
-                  <p className="text-sm italic text-foreground/80 font-sans leading-relaxed">
-                    {interimText}...
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+          <LiveTranscriptBody
+            visibleSegments={visibleSegments}
+            totalFilteredCount={filteredSegments.length}
+            interimText={interimText}
+            isRecording={isRecording}
+            isArabic={isArabic}
+            isRtl={isRtl}
+            viewMode={viewMode}
+            speakerName={speakerName}
+            editingSegId={editingSegId}
+            editingText={editingText}
+            onShowAll={handleShowAllSegments}
+            onStartEdit={handleStartEdit}
+            onEditTextChange={setEditingText}
+            onCancelEdit={handleCancelEdit}
+            onSaveEdit={handleSaveEdit}
+          />
 
           <div ref={transcriptEndRef} />
         </div>
@@ -1169,8 +1269,10 @@ export function LiveArabicRecorder({
             <span
               className={`h-2 w-2 rounded-full inline-block ${
                 connectionStatus === "offline"
-                  ? "bg-destructive"
-                  : connectionStatus === "reconnecting" || connectionStatus === "recovering"
+                  ? "bg-amber-400 animate-pulse"
+                  : connectionStatus === "reconnecting" ||
+                      connectionStatus === "recovering" ||
+                      stateMachine === "RECONNECTING_TRANSCRIPTION"
                     ? "bg-amber-400 animate-pulse"
                     : "bg-emerald-500"
               }`}
@@ -1178,20 +1280,21 @@ export function LiveArabicRecorder({
             <span>
               {connectionStatus === "offline"
                 ? isArabic
-                  ? `وضع عدم الاتصال — تم حفظ ${pendingChunksCount} مقطع محلياً بانتظار عودة الشبكة`
-                  : `Offline mode — ${pendingChunksCount} chunks cached locally`
-                : connectionStatus === "reconnecting"
+                  ? "وضع عدم الاتصال — التسجيل مستمر محلياً بأمان وسيُستكمل التفريغ عند عودة الشبكة"
+                  : "Offline mode — audio recording continues locally and will catch up when online"
+                : connectionStatus === "reconnecting" ||
+                    stateMachine === "RECONNECTING_TRANSCRIPTION"
                   ? isArabic
-                    ? `جاري إعادة الاتصال ومزامنة ${pendingChunksCount} مقطع...`
-                    : `Reconnecting and syncing ${pendingChunksCount} chunks...`
+                    ? "جاري استعادة خدمة التفريغ في الخلفية — التسجيل مستمر بدون انقطاع"
+                    : "Reconnecting live transcription in background — recording continues uninterrupted"
                   : connectionStatus === "recovering"
                     ? isArabic
                       ? "جاري استعادة الجلسة..."
                       : "Recovering session..."
-                    : pendingChunksCount > 0
+                    : isRecording
                       ? isArabic
-                        ? `جاري رفع ومزامنة ${pendingChunksCount} مقطع صوتي...`
-                        : `Syncing ${pendingChunksCount} audio chunks...`
+                        ? "التسجيل المباشر مستمر · يتم تشغيل التحليل الذكي الكامل بعد إنهاء وحفظ الجلسة"
+                        : "Continuous recording active · Full AI analysis starts after Stop & Save"
                       : isArabic
                         ? "نظام الحفظ المستمر ومقاومة انقطاع الشبكة مفعّل"
                         : "Continuous auto-save and offline resilience active"}

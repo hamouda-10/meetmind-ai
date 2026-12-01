@@ -1539,7 +1539,7 @@ class ApiClient {
     return this.request("/api/v1/transcripts/live-chunk", {
       method: "POST",
       body: JSON.stringify(data),
-      timeoutMs: 45000,
+      timeoutMs: 22000,
       retries: 0,
     });
   }
@@ -1661,11 +1661,15 @@ class ApiClient {
     segments?: TranscriptSegmentItem[];
     durationSeconds: number;
     audioBase64?: string;
+    audioBlob?: Blob | null;
+    audioFileName?: string;
+    hadLiveGaps?: boolean;
   }): Promise<{
     success: boolean;
     resourceId: string;
     jobId?: string;
     segmentsCount: number;
+    segments?: TranscriptSegmentItem[];
     hasAudio: boolean;
     status: string;
     transcriptionStatus?: string;
@@ -1683,6 +1687,31 @@ class ApiClient {
       hasMindMap: boolean;
     };
   }> {
+    if (data.audioBlob && data.audioBlob.size > 44) {
+      const formData = new FormData();
+      if (data.recordingId) formData.append("recordingId", data.recordingId);
+      formData.append("type", data.type);
+      formData.append("title", data.title);
+      if (data.courseCode) formData.append("courseCode", data.courseCode);
+      if (data.language) formData.append("language", data.language);
+      formData.append("durationSeconds", String(Math.max(1, Math.round(data.durationSeconds))));
+      formData.append("hadLiveGaps", data.hadLiveGaps ? "true" : "false");
+      formData.append("segments", JSON.stringify(data.segments || []));
+      formData.append("audioMimeType", data.audioBlob.type || "audio/wav");
+      const ext = (data.audioBlob.type || "").includes("wav") ? "wav" : "webm";
+      formData.append(
+        "audioFile",
+        data.audioBlob,
+        data.audioFileName || `live_${data.recordingId || Date.now()}.${ext}`,
+      );
+      return this.request("/api/v1/transcripts/live-session/finalize", {
+        method: "POST",
+        body: formData,
+        timeoutMs: 180000,
+        retries: 0,
+      });
+    }
+
     return this.request("/api/v1/transcripts/live-session/finalize", {
       method: "POST",
       body: JSON.stringify(data),
