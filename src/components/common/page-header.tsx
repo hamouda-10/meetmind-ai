@@ -23,8 +23,8 @@ export function PageHeader({
     >
       <div className="min-w-0 flex-1">
         {eyebrow && (
-          <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#078AA8]">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#079FBE]" />
+          <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-full border border-primary/40 bg-accent px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
             <span className="truncate">{eyebrow}</span>
           </div>
         )}

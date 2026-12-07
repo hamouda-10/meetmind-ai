@@ -1,20 +1,20 @@
-export type ThemeId = "sky-blue" | "pure-white";
+export type ThemeId = "sky-blue" | "black-white";
 
 /**
  * Accepts current ThemeId values plus legacy persisted values so existing
- * user sessions migrate cleanly to the pure white-and-cyan brand without
- * ever restoring removed dark or gold themes.
+ * user sessions migrate cleanly to White & Sky Blue without ever restoring
+ * removed gold themes.
  */
 export type ThemeInput =
-  ThemeId | "black-gold" | "dark" | "dark-gold" | "light" | "ai-neon" | "system";
+  ThemeId | "pure-white" | "black-gold" | "dark" | "dark-gold" | "light" | "ai-neon" | "system";
 
-export const THEME_STORAGE_KEY = "meetmind-theme-v3";
+export const THEME_STORAGE_KEY = "meetmind-theme-v4";
 export const DEFAULT_THEME: ThemeId = "sky-blue";
 
 export interface ThemeMeta {
   id: ThemeId;
   /** Exact user-facing color name */
-  label: "White & Cyan" | "Pure White";
+  label: "White & Sky Blue" | "Black & White";
   descEn: string;
   descAr: string;
   isDarkSurface: boolean;
@@ -28,30 +28,30 @@ export interface ThemeMeta {
 export const THEME_OPTIONS: readonly ThemeMeta[] = [
   {
     id: "sky-blue",
-    label: "White & Cyan",
-    descEn: "Pure white surfaces with crisp primary cyan (#079FBE) accents (Default)",
-    descAr: "أبيض نقي مع لمسات سماوي سيان واضحة (#079FBE) (الافتراضي)",
+    label: "White & Sky Blue",
+    descEn: "Bright white surfaces with signature sky blue (#57AED1) accents (Default)",
+    descAr: "واجهات بيضاء ناصعة مع لمسات الأزرق السماوي (#57AED1) (الافتراضي)",
     isDarkSurface: false,
     metaThemeColor: "#FFFFFF",
-    dotColor: "#079FBE",
-    dotBorder: "#078AA8",
-    swatches: ["#FFFFFF", "#079FBE", "#E5F6FA"],
+    dotColor: "#57AED1",
+    dotBorder: "#368BB0",
+    swatches: ["#FFFFFF", "#57AED1", "#E5F3F9"],
   },
   {
-    id: "pure-white",
-    label: "Pure White",
-    descEn: "Minimal white surfaces with subtle cyan-tinted borders",
-    descAr: "أبيض نقي هادئ بحدود خفيفة وتباين مريح للقراءة",
-    isDarkSurface: false,
-    metaThemeColor: "#FFFFFF",
-    dotColor: "#FFFFFF",
-    dotBorder: "#079FBE",
-    swatches: ["#FFFFFF", "#F5FAFC", "#078AA8"],
+    id: "black-white",
+    label: "Black & White",
+    descEn: "High-contrast monochrome obsidian surfaces with crisp pure white accents",
+    descAr: "تصميم أحادي اللون داكن عالي التباين مع لمسات بيضاء نقية",
+    isDarkSurface: true,
+    metaThemeColor: "#090B0E",
+    dotColor: "#090B0E",
+    dotBorder: "#FFFFFF",
+    swatches: ["#090B0E", "#171D23", "#FFFFFF"],
   },
 ] as const;
 
 export function normalizeTheme(value: string | null | undefined): ThemeId {
-  if (value === "pure-white" || value === "light") return "pure-white";
+  if (value === "black-white") return "black-white";
   return DEFAULT_THEME;
 }
 

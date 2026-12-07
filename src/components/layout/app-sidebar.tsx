@@ -99,7 +99,7 @@ export const AppSidebar = memo(function AppSidebar({
             <button
               type="button"
               onClick={toggle}
-              className="absolute top-3.5 end-2.5 grid h-8 w-8 place-items-center rounded-lg text-[#667783] hover:bg-[#F0FAFC] hover:text-[#079FBE] transition-colors cursor-pointer z-10"
+              className="absolute top-3.5 end-2.5 grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary transition-colors cursor-pointer z-10"
               aria-label="Toggle sidebar"
               title="Collapse sidebar"
             >
@@ -110,7 +110,7 @@ export const AppSidebar = memo(function AppSidebar({
             <button
               type="button"
               onClick={toggle}
-              className="mb-1.5 grid h-8 w-8 place-items-center rounded-lg text-[#667783] hover:bg-[#F0FAFC] hover:text-[#079FBE] transition-colors cursor-pointer"
+              className="mb-1.5 grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary transition-colors cursor-pointer"
               aria-label="Expand sidebar"
               title="Expand sidebar"
             >
@@ -127,7 +127,7 @@ export const AppSidebar = memo(function AppSidebar({
               setRecordingDialogOpen(true);
             }}
             className={cn(
-              "w-full h-10 sm:h-9 gap-2 bg-[#079FBE] text-white hover:bg-[#067F9B] cursor-pointer text-xs sm:text-sm font-bold shadow-xs",
+              "w-full h-10 sm:h-9 gap-2 bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer text-xs sm:text-sm font-bold shadow-xs",
               collapsed && "px-0",
             )}
           >
@@ -150,7 +150,7 @@ export const AppSidebar = memo(function AppSidebar({
               return (
                 <div key={group.key}>
                   {!collapsed && (
-                    <div className="px-2.5 pb-1.5 pt-0.5 text-[11px] font-bold uppercase tracking-wider text-[#078AA8]">
+                    <div className="px-2.5 pb-1.5 pt-0.5 text-[11px] font-bold uppercase tracking-wider text-primary">
                       {groupLabel}
                     </div>
                   )}
@@ -169,17 +169,17 @@ export const AppSidebar = memo(function AppSidebar({
                             if (variant === "mobile") setMobileOpen(false);
                           }}
                           className={cn(
-                            "group relative flex min-h-[40px] sm:min-h-[36px] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-[#17212B] outline-none transition-colors",
-                            "hover:bg-[#F0FAFC] hover:text-[#078AA8]",
+                            "group relative flex min-h-[40px] sm:min-h-[36px] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-foreground outline-none transition-colors",
+                            "hover:bg-accent hover:text-primary",
                             "focus-visible:ring-2 focus-visible:ring-ring/60",
                             active &&
-                              "bg-[#E5F6FA] text-[#078AA8] font-semibold border border-[#A9DDE8]",
+                              "bg-accent text-primary font-semibold border border-primary/40",
                             collapsed && "justify-center px-0",
                           )}
                         >
                           {active && (
                             <span
-                              className="absolute inset-y-1.5 start-0 w-[3px] rounded-full bg-[#079FBE]"
+                              className="absolute inset-y-1.5 start-0 w-[3px] rounded-full bg-primary"
                               aria-hidden="true"
                             />
                           )}
@@ -187,8 +187,8 @@ export const AppSidebar = memo(function AppSidebar({
                             className={cn(
                               "h-[18px] w-[18px] shrink-0 transition-colors",
                               active
-                                ? "text-[#079FBE]"
-                                : "text-[#667783] group-hover:text-[#079FBE]",
+                                ? "text-primary"
+                                : "text-muted-foreground group-hover:text-primary",
                             )}
                           />
                           {!collapsed && (
@@ -198,9 +198,9 @@ export const AppSidebar = memo(function AppSidebar({
                                 <Badge
                                   variant="secondary"
                                   className={cn(
-                                    "ms-auto h-5 px-2 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] text-[10.5px] font-bold text-[#078AA8]",
+                                    "ms-auto h-5 px-2 rounded-full border border-primary/40 bg-accent text-[10.5px] font-bold text-primary",
                                     typeof badge === "string" &&
-                                      "bg-[#079FBE] text-white border-transparent",
+                                      "bg-primary text-primary-foreground border-transparent",
                                   )}
                                 >
                                   {badge}

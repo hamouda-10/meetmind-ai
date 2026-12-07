@@ -79,7 +79,7 @@ export function WelcomeCard() {
 
   return (
     <>
-      <GlassCard className="relative overflow-hidden p-4 sm:p-6 border border-border bg-white shadow-xs">
+      <GlassCard className="relative overflow-hidden p-4 sm:p-6 border border-border bg-card shadow-xs">
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -92,30 +92,30 @@ export function WelcomeCard() {
         <div className="relative grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-5 lg:gap-6">
           {/* START COLUMN: Title + Subtitle + Action Buttons */}
           <div className="min-w-0 space-y-3.5 pe-1">
-            <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] px-3 py-1 text-[10.5px] font-bold text-[#078AA8]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#079FBE]" />
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-primary/40 bg-accent px-3 py-1 text-[10.5px] font-bold text-primary">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
               <span className="font-mono uppercase tracking-wider">
                 {isArabic
                   ? "منظومة معالجة الصوت بالذكاء الاصطناعي"
                   : "AI Speech Intelligence Platform"}
               </span>
-              <span className="text-[#079FBE]/50">•</span>
-              <span className="text-[10px] text-[#667783] font-semibold">Whisper ASR</span>
+              <span className="text-primary/50">•</span>
+              <span className="text-[10px] text-muted-foreground font-semibold">Whisper ASR</span>
             </div>
 
-            <h1 className="font-ruqaa text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#17212B] leading-snug">
+            <h1 className="font-ruqaa text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-foreground leading-snug">
               {isArabic ? (
                 <>
-                  مرحباً بك في <span className="text-[#079FBE]">MeetMind AI</span>
+                  مرحباً بك في <span className="text-primary">MeetMind AI</span>
                 </>
               ) : (
                 <>
-                  Welcome to <span className="text-[#079FBE]">MeetMind AI</span>
+                  Welcome to <span className="text-primary">MeetMind AI</span>
                 </>
               )}
             </h1>
 
-            <p className="text-xs sm:text-sm text-[#667783] leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
               {isArabic
                 ? "تحويل التسجيلات والمحاضرات الصوتية إلى تفريغ عربي حقيقي دقيق، ملخصات تنفيذية، استخراج القرارات، وتوليد الاختبارات التقييمية تلقائياً."
                 : "Real speech-to-text intelligence for meetings and lectures with automated summaries, action items, and quizzes."}
@@ -128,28 +128,28 @@ export function WelcomeCard() {
                   setAudioSystemState("Listening", 0);
                   setLiveRecorderOpen(true);
                 }}
-                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold bg-[#079FBE] text-white hover:bg-[#067F9B] cursor-pointer gap-1.5 shadow-xs"
+                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer gap-1.5 shadow-xs"
               >
-                <Mic className="h-4 w-4 text-white" />
+                <Mic className="h-4 w-4 text-primary-foreground" />
                 <span>{isArabic ? "تفريغ حي" : "Live Stream"}</span>
               </Button>
 
               <Button
                 variant="outline"
                 onClick={() => setDialogOpen(true)}
-                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] hover:bg-[#D7F1F7] hover:text-[#067F9B] cursor-pointer gap-1.5"
+                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold border-primary/40 bg-accent text-primary hover:bg-accent hover:text-primary cursor-pointer gap-1.5"
               >
-                <Upload className="h-4 w-4 text-[#079FBE]" />
+                <Upload className="h-4 w-4 text-primary" />
                 <span>{isArabic ? "رفع ملف" : "Upload File"}</span>
               </Button>
 
               <Link to="/ai-workspace">
                 <Button
                   variant="ghost"
-                  className="text-[#667783] hover:text-[#079FBE] hover:bg-[#F0FAFC] text-xs sm:text-sm font-semibold gap-1 cursor-pointer h-10 sm:h-9 px-3"
+                  className="text-muted-foreground hover:text-primary hover:bg-accent text-xs sm:text-sm font-semibold gap-1 cursor-pointer h-10 sm:h-9 px-3"
                 >
                   <span>{isArabic ? "المساحة" : "Workspace"}</span>
-                  <ArrowRight className="h-4 w-4 text-[#079FBE] rtl:rotate-180" />
+                  <ArrowRight className="h-4 w-4 text-primary rtl:rotate-180" />
                 </Button>
               </Link>
             </div>
@@ -190,9 +190,9 @@ export function WelcomeCard() {
             return (
               <div
                 key={idx}
-                className="flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#F5FAFC] border border-border text-[#17212B] text-xs font-medium hover:border-[#A9DDE8] hover:bg-[#E5F6FA] transition-colors cursor-default"
+                className="flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-secondary border border-border text-foreground text-xs font-medium hover:border-primary/40 hover:bg-accent transition-colors cursor-default"
               >
-                <Icon className="h-3.5 w-3.5 text-[#079FBE] shrink-0" />
+                <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
                 <span>{item.title}</span>
               </div>
             );

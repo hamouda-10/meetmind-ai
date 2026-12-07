@@ -40,16 +40,16 @@ function TreeNode({
       <div
         className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors ${
           depth === 0
-            ? "border-[#A9DDE8] bg-[#E5F6FA]"
+            ? "border-primary/40 bg-accent"
             : depth === 1
-              ? "border-[#DCEBF0] bg-[#F5FAFC] ms-4 sm:ms-6"
-              : "border-[#DCEBF0] bg-white ms-8 sm:ms-12"
+              ? "border-border bg-secondary ms-4 sm:ms-6"
+              : "border-border bg-card ms-8 sm:ms-12"
         }`}
       >
         {hasChildren ? (
           <button
             onClick={() => setExpanded(!isCurrentlyExpanded)}
-            className="p-1 rounded-md hover:bg-[#E5F6FA] text-muted-foreground hover:text-foreground shrink-0 mt-0.5 cursor-pointer"
+            className="p-1 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground shrink-0 mt-0.5 cursor-pointer"
           >
             {isCurrentlyExpanded ? (
               <ChevronDown className="h-4 w-4" />
@@ -58,7 +58,7 @@ function TreeNode({
             )}
           </button>
         ) : (
-          <div className="h-4 w-4 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] shrink-0 mt-1 ms-1" />
+          <div className="h-4 w-4 rounded-full border border-primary/40 bg-accent shrink-0 mt-1 ms-1" />
         )}
 
         <div className="min-w-0 flex-1">

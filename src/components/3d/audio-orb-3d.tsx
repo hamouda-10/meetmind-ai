@@ -587,10 +587,10 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       // Subtle emissive intensity modulation
       coreMat.emissiveIntensity = 0.34 + smoothedEnergy * 0.55 + Math.sin(elapsed * 2.2) * 0.08;
 
-      if (curTheme === "pure-white") {
-        _tempColor.setHex(isProcessingStage ? 0x079fbe : 0x078aa8);
+      if (curTheme === "black-white") {
+        _tempColor.setHex(isProcessingStage ? 0xffffff : 0xc4cdd5);
       } else {
-        _tempColor.setHex(isProcessingStage ? 0x067f9b : 0x079fbe);
+        _tempColor.setHex(isProcessingStage ? 0x368bb0 : 0x57aed1);
       }
       coreMat.emissive.copy(_tempColor);
 
@@ -687,15 +687,17 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     <div
       ref={rootContainerRef}
       suppressHydrationWarning
-      className={`relative rounded-2xl overflow-hidden border border-[#DCEBF0] bg-white shadow-xs flex flex-col justify-between select-none ${className}`}
+      className={`relative rounded-2xl overflow-hidden border border-border bg-card shadow-xs flex flex-col justify-between select-none ${className}`}
     >
       {/* Top Header Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 border-b border-[#DCEBF0] bg-[#F5FAFC]">
+      <div className="relative z-10 flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 border-b border-border bg-secondary">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <Cpu className="h-3.5 w-3.5 text-[#079FBE] shrink-0" />
+          <Cpu className="h-3.5 w-3.5 text-primary shrink-0" />
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-xs font-bold text-[#17212B] tracking-wide truncate">{title}</span>
-            <span className="text-[10px] font-mono text-[#078AA8] shrink-0">
+            <span className="text-xs font-bold text-foreground tracking-wide truncate">
+              {title}
+            </span>
+            <span className="text-[10px] font-mono text-primary shrink-0">
               · {isLightweightMode ? "WebGL Lite" : "3D WebGL"}
             </span>
           </div>
@@ -708,8 +710,8 @@ export const AudioOrb3D = memo(function AudioOrb3D({
             onClick={() => setWireframeMode((v) => !v)}
             className={`inline-flex items-center gap-1 h-6 px-2 text-[10px] font-medium rounded-md border transition-colors cursor-pointer ${
               wireframeMode
-                ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
-                : "border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE] hover:border-[#A9DDE8]"
+                ? "border-primary/40 bg-accent text-primary"
+                : "border-border bg-card text-muted-foreground hover:text-primary hover:border-primary/40"
             }`}
             title="Toggle 3D Wireframe Lattice"
           >
@@ -720,10 +722,10 @@ export const AudioOrb3D = memo(function AudioOrb3D({
           <button
             type="button"
             onClick={() => setSpeedMultiplier((s) => (s === 1 ? 1.75 : 1))}
-            className="inline-flex items-center gap-1 h-6 px-2 text-[10px] font-mono font-medium rounded-md border border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE] hover:border-[#A9DDE8] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 h-6 px-2 text-[10px] font-mono font-medium rounded-md border border-border bg-card text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors cursor-pointer"
             title="Toggle Orbital Speed"
           >
-            <RotateCw className="h-2.5 w-2.5 text-[#079FBE]" />
+            <RotateCw className="h-2.5 w-2.5 text-primary" />
             <span>{speedMultiplier === 1 ? "1x" : "1.8x"}</span>
           </button>
         </div>
@@ -737,9 +739,9 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       />
 
       {/* Bottom Telemetry Bar */}
-      <div className="relative z-10 px-3.5 py-1.5 bg-[#F5FAFC] border-t border-[#DCEBF0] flex items-center justify-between text-[10px] text-[#667783]">
-        <span className="font-medium text-[#17212B] truncate">AI Processing Visualization</span>
-        <span className="font-mono text-[#078AA8] tabular-nums shrink-0">
+      <div className="relative z-10 px-3.5 py-1.5 bg-secondary border-t border-border flex items-center justify-between text-[10px] text-muted-foreground">
+        <span className="font-medium text-foreground truncate">AI Processing Visualization</span>
+        <span className="font-mono text-primary tabular-nums shrink-0">
           {isProcessingActive && audioJobProgress > 0
             ? `${audioSystemMode} · ${audioJobProgress}%`
             : audioSystemMode === "Recording" || audioSystemMode === "Listening"

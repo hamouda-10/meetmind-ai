@@ -78,7 +78,7 @@ export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
         title={buttonTitle}
         data-theme-switcher-trigger="true"
         className={cn(
-          "flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-primary cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           showLabel ? "px-2.5 sm:px-3 text-xs font-semibold" : "w-10 sm:w-auto sm:px-2.5",
         )}
       >

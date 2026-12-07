@@ -101,10 +101,10 @@ export function NotificationCenter() {
                         navigate({ to: n.targetUrl });
                       }
                     }}
-                    className="group relative w-full overflow-hidden rounded-xl border border-border bg-card p-3.5 text-start shadow-xs transition hover:border-[#A9DDE8] hover:bg-[#F0FAFC] cursor-pointer"
+                    className="group relative w-full overflow-hidden rounded-xl border border-border bg-card p-3.5 text-start shadow-xs transition hover:border-primary/40 hover:bg-accent cursor-pointer"
                   >
                     {!n.read && (
-                      <span className="absolute end-3 top-3 h-2 w-2 rounded-full bg-[#079FBE]" />
+                      <span className="absolute end-3 top-3 h-2 w-2 rounded-full bg-primary" />
                     )}
                     <div className="flex items-start gap-3">
                       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border/60 bg-background/60">

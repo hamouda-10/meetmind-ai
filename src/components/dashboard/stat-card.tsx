@@ -18,10 +18,10 @@ export const StatCard = memo(function StatCard({
   tone?: "primary" | "cyan" | "deep" | "soft";
 }) {
   const iconToneMap = {
-    primary: "bg-[#E5F6FA] border-[#A9DDE8] text-[#079FBE]",
-    cyan: "bg-[#F0FAFC] border-[#DCEBF0] text-[#079FBE]",
-    deep: "bg-[#D7F1F7] border-[#A9DDE8] text-[#078AA8]",
-    soft: "bg-[#E5F6FA] border-[#DCEBF0] text-[#078AA8]",
+    primary: "bg-accent border-primary/40 text-primary",
+    cyan: "bg-accent border-border text-primary",
+    deep: "bg-accent border-primary/40 text-primary",
+    soft: "bg-accent border-border text-primary",
   } as const;
 
   return (
@@ -39,7 +39,7 @@ export const StatCard = memo(function StatCard({
               className={cn(
                 "mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
                 delta.direction === "up"
-                  ? "bg-[#E5F6FA] text-[#078AA8]"
+                  ? "bg-accent text-primary"
                   : "bg-destructive/10 text-destructive",
               )}
             >

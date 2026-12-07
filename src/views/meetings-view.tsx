@@ -283,7 +283,7 @@ export default function MeetingsView() {
                       className={
                         m.status === "Completed"
                           ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 text-xs"
-                          : "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] text-xs"
+                          : "border-primary/40 bg-accent text-primary text-xs"
                       }
                     >
                       {m.status === "Completed" ? "مكتمل" : "قيد المعالجة"}

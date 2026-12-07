@@ -82,18 +82,19 @@ function resolve(t: Theme): ResolvedTheme {
 function applyTheme(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const isPureWhite = resolved === "pure-white";
-  const isSkyBlue = !isPureWhite;
+  const isBlackWhite = resolved === "black-white";
+  const isSkyBlue = !isBlackWhite;
 
   root.classList.remove(
-    "dark",
     "theme-black-gold",
     "theme-dark-gold",
+    "theme-pure-white",
     "theme-light",
     "theme-ai-neon",
   );
-  root.classList.add("light");
-  root.classList.toggle("theme-pure-white", isPureWhite);
+  root.classList.toggle("dark", isBlackWhite);
+  root.classList.toggle("light", isSkyBlue);
+  root.classList.toggle("theme-black-white", isBlackWhite);
   root.classList.toggle("theme-sky-blue", isSkyBlue);
   root.dataset.theme = resolved;
 

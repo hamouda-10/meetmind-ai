@@ -52,7 +52,7 @@ function NotFoundComponent() {
   );
 }
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var t=(raw==="pure-white"||raw==="light")?"pure-white":"sky-blue";var r=document.documentElement;r.classList.remove("dark","theme-black-gold","theme-dark-gold","theme-light","theme-ai-neon");r.classList.add("light");r.classList.toggle("theme-pure-white",t==="pure-white");r.classList.toggle("theme-sky-blue",t==="sky-blue");r.dataset.theme=t;var l=localStorage.getItem("meetmind-lang");if(l==="AR"){r.dir="rtl";r.lang="ar";}}catch(e){var r=document.documentElement;r.classList.add("light","theme-sky-blue");r.classList.remove("dark","theme-black-gold","theme-pure-white");r.dataset.theme="sky-blue";}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var t=raw==="black-white"?"black-white":"sky-blue";var isDark=t==="black-white";var r=document.documentElement;r.classList.remove("theme-black-gold","theme-dark-gold","theme-pure-white","theme-light","theme-ai-neon");r.classList.toggle("dark",isDark);r.classList.toggle("light",!isDark);r.classList.toggle("theme-black-white",isDark);r.classList.toggle("theme-sky-blue",!isDark);r.dataset.theme=t;var l=localStorage.getItem("meetmind-lang");if(l==="AR"){r.dir="rtl";r.lang="ar";}}catch(e){var r=document.documentElement;r.classList.add("light","theme-sky-blue");r.classList.remove("dark","theme-black-white","theme-black-gold","theme-pure-white");r.dataset.theme="sky-blue";}})();`;
 
 function ErrorComponent({ error: rawError, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
@@ -314,7 +314,8 @@ function RootComponent() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleCommand]);
 
-  const toasterTheme = "light" as const;
+  const resolvedTheme = useUIStore((s) => s.resolvedTheme);
+  const toasterTheme = resolvedTheme === "black-white" ? ("dark" as const) : ("light" as const);
   const loadingText = language === "AR" ? "جارٍ التحقق من الجلسة..." : "Restoring session...";
 
   const showProtectedLoading =

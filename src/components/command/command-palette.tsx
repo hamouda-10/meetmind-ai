@@ -168,26 +168,26 @@ export function CommandPalette() {
             <span
               data-theme-swatch="true"
               className="h-3.5 w-3.5 rounded-full border-2"
-              style={{ backgroundColor: "#079FBE", borderColor: "#078AA8" }}
+              style={{ backgroundColor: "#57AED1", borderColor: "#368BB0" }}
             />
-            <span>White &amp; Cyan</span>
+            <span>White &amp; Sky Blue</span>
             {theme === "sky-blue" && (
               <span className="ms-auto text-xs text-primary font-medium">Active</span>
             )}
           </CommandItem>
           <CommandItem
             onSelect={() => {
-              setTheme("pure-white");
+              setTheme("black-white");
               setOpen(false);
             }}
           >
             <span
               data-theme-swatch="true"
               className="h-3.5 w-3.5 rounded-full border-2"
-              style={{ backgroundColor: "#FFFFFF", borderColor: "#079FBE" }}
+              style={{ backgroundColor: "#090B0E", borderColor: "#FFFFFF" }}
             />
-            <span>Pure White</span>
-            {theme === "pure-white" && (
+            <span>Black &amp; White</span>
+            {theme === "black-white" && (
               <span className="ms-auto text-xs text-primary font-medium">Active</span>
             )}
           </CommandItem>

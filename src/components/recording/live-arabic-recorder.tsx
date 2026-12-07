@@ -198,8 +198,8 @@ const LiveTranscriptBody = memo(function LiveTranscriptBody({
                       variant="outline"
                       className={`text-[10px] ${
                         seg.isFinal
-                          ? "border-[#A9DDE8] text-[#078AA8] bg-[#E5F6FA]"
-                          : "border-[#DCEBF0] text-[#667783] bg-[#F5FAFC]"
+                          ? "border-primary/40 text-primary bg-accent"
+                          : "border-border text-muted-foreground bg-secondary"
                       }`}
                     >
                       {seg.isFinal ? (isArabic ? "معتمد" : "Final") : isArabic ? "مؤقت" : "Partial"}
@@ -662,7 +662,7 @@ export function LiveArabicRecorder({
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="w-[calc(100vw-1rem)] max-w-3xl max-h-[92dvh] flex flex-col p-3.5 sm:p-6 overflow-hidden bg-white border-border">
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-3xl max-h-[92dvh] flex flex-col p-3.5 sm:p-6 overflow-hidden bg-card border-border">
         <DialogHeader
           className={`space-y-1.5 pb-2 border-b border-border/50 ${isRtl ? "text-right" : "text-left"}`}
         >
@@ -718,7 +718,7 @@ export function LiveArabicRecorder({
         {/* Close While Recording Safety Prompt */}
         {showClosePrompt && isRecording && (
           <div
-            className={`rounded-xl border border-[#A9DDE8] bg-[#E5F6FA] p-3 flex flex-wrap items-center justify-between gap-2 ${isRtl ? "text-right" : "text-left"}`}
+            className={`rounded-xl border border-primary/40 bg-accent p-3 flex flex-wrap items-center justify-between gap-2 ${isRtl ? "text-right" : "text-left"}`}
           >
             <div className="text-xs space-y-0.5">
               <p className="font-semibold text-foreground">
@@ -881,12 +881,10 @@ export function LiveArabicRecorder({
         {/* Recoverable Interrupted Session Banner (Crash / Reload Recovery) */}
         {!isRecording && recoverableSession && (
           <div
-            className={`rounded-xl border border-[#A9DDE8] bg-[#F0FAFC] p-3 flex flex-wrap items-center justify-between gap-2 ${isRtl ? "text-right" : "text-left"}`}
+            className={`rounded-xl border border-primary/40 bg-accent p-3 flex flex-wrap items-center justify-between gap-2 ${isRtl ? "text-right" : "text-left"}`}
           >
-            <div className="flex items-center gap-2 text-xs text-[#17212B]">
-              <RefreshCw
-                className={`h-4 w-4 text-[#079FBE] ${isRecovering ? "animate-spin" : ""}`}
-              />
+            <div className="flex items-center gap-2 text-xs text-foreground">
+              <RefreshCw className={`h-4 w-4 text-primary ${isRecovering ? "animate-spin" : ""}`} />
               <div>
                 <p className="font-semibold text-foreground">
                   {isArabic
@@ -918,7 +916,7 @@ export function LiveArabicRecorder({
                 variant="outline"
                 onClick={handleFinalizeRecoverable}
                 disabled={isRecovering || isFinishing}
-                className="h-7 text-[11px] px-2.5 cursor-pointer border-[#A9DDE8]"
+                className="h-7 text-[11px] px-2.5 cursor-pointer border-primary/40"
               >
                 {isArabic ? "إنهاء وتحليل الآن" : "Finalize & Analyze"}
               </Button>
@@ -1121,8 +1119,8 @@ export function LiveArabicRecorder({
                 <span
                   className={`h-2 w-2 rounded-full ${
                     stateMachine === "RECONNECTING_TRANSCRIPTION"
-                      ? "bg-[#078AA8] animate-pulse"
-                      : "bg-[#079FBE] animate-pulse"
+                      ? "bg-primary animate-pulse"
+                      : "bg-primary animate-pulse"
                   }`}
                 />
                 {stateMachine === "RECONNECTING_TRANSCRIPTION"
@@ -1273,8 +1271,8 @@ export function LiveArabicRecorder({
                   : connectionStatus === "reconnecting" ||
                       connectionStatus === "recovering" ||
                       stateMachine === "RECONNECTING_TRANSCRIPTION"
-                    ? "bg-[#078AA8] animate-pulse"
-                    : "bg-[#079FBE]"
+                    ? "bg-primary animate-pulse"
+                    : "bg-primary"
               }`}
             />
             <span>

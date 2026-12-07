@@ -669,7 +669,7 @@ export default function AIWorkspaceView() {
 
       {/* Grounded Q&A Assistant with 3D Hologram */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] items-start">
-        <GlassCard className="relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 border border-[#DCEBF0] shadow-xs">
+        <GlassCard className="relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 border border-border shadow-xs">
           <div className="pointer-events-none absolute inset-0 gradient-primary opacity-10" />
           <div className="relative">
             <div className="flex items-center justify-between gap-2">
@@ -777,7 +777,7 @@ export default function AIWorkspaceView() {
                         ) : item.evidenceFound === false ? (
                           <Badge
                             variant="outline"
-                            className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] text-[10px] gap-1"
+                            className="border-primary/40 bg-accent text-primary text-[10px] gap-1"
                           >
                             <AlertCircle className="h-3 w-3" />
                             <span>{isRtl ? "غير موجود في النص" : "Not in transcript"}</span>

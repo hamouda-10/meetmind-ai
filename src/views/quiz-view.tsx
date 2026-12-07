@@ -288,13 +288,13 @@ export default function QuizView() {
         );
       case "hard":
         return (
-          <Badge className="bg-[#E5F6FA] text-[#078AA8] border-[#A9DDE8] text-[10px]">
+          <Badge className="bg-accent text-primary border-primary/40 text-[10px]">
             {inArabic ? "المستوى: صعب" : "Difficulty: Hard"}
           </Badge>
         );
       default:
         return (
-          <Badge className="bg-[#D7F1F7] text-[#067F9B] border-[#A9DDE8] text-[10px]">
+          <Badge className="bg-accent text-primary border-primary/40 text-[10px]">
             {inArabic ? "المستوى: متوسط" : "Difficulty: Medium"}
           </Badge>
         );
@@ -888,7 +888,7 @@ export default function QuizView() {
                   <div className="text-left font-mono">
                     <span
                       className={`text-sm font-bold ${
-                        att.scorePercent >= 70 ? "text-[#079FBE]" : "text-[#078AA8]"
+                        att.scorePercent >= 70 ? "text-primary" : "text-primary"
                       }`}
                     >
                       {att.scorePercent}%

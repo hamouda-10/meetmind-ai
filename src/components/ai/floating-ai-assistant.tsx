@@ -1336,9 +1336,9 @@ export function FloatingAIAssistant() {
             type="button"
             aria-label="Ask MeetMind AI"
             onClick={() => setOpen(!open)}
-            className="flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border-2 border-[#A9DDE8] bg-[#079FBE] text-white shadow-lg transition-all duration-150 hover:bg-[#067F9B] hover:scale-105 active:scale-95 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]"
+            className="flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border-2 border-primary/40 bg-primary text-primary-foreground shadow-lg transition-all duration-150 hover:bg-primary/90 hover:scale-105 active:scale-95 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Sparkles className="h-6 w-6 text-white" />
+            <Sparkles className="h-6 w-6 text-primary-foreground" />
           </button>
         </div>
       </div>
@@ -1353,7 +1353,7 @@ export function FloatingAIAssistant() {
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             dir={isArabic ? "rtl" : "ltr"}
-            className="fixed bottom-20 end-3 sm:bottom-24 sm:end-5 z-40 w-[min(450px,calc(100vw-1.5rem))] max-h-[min(600px,calc(100dvh-6.5rem))] flex flex-col overflow-hidden rounded-2xl border border-[#A9DDE8] bg-white shadow-xl md:end-6"
+            className="fixed bottom-20 end-3 sm:bottom-24 sm:end-5 z-40 w-[min(450px,calc(100vw-1.5rem))] max-h-[min(600px,calc(100dvh-6.5rem))] flex flex-col overflow-hidden rounded-2xl border border-primary/40 bg-card shadow-xl md:end-6"
           >
             {/* Header */}
             <div className="relative flex items-center justify-between gap-2 border-b border-border/60 p-3 bg-secondary/40">

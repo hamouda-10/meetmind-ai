@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { LanguageSwitch } from "@/components/topbar/language-switch";
+import { Logo } from "@/components/common/logo";
 import { ThemeToggle } from "@/components/topbar/theme-toggle";
 import { NotificationsButton } from "@/components/topbar/notifications-button";
 import { UserAvatar } from "@/components/auth/user-avatar";
@@ -127,19 +128,23 @@ export const Topbar = memo(function Topbar() {
         <button
           type="button"
           onClick={() => openMobile(true)}
-          className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-primary lg:hidden cursor-pointer"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:border-primary/50 hover:bg-accent hover:text-primary lg:hidden cursor-pointer"
           aria-label="Open sidebar"
         >
           <Menu className="h-5 w-5" />
         </button>
 
+        <Link to="/" aria-label="MeetMind AI Home" className="flex items-center lg:hidden shrink-0">
+          <Logo compact />
+        </Link>
+
         <button
           type="button"
           onClick={() => setRecordingOpen(true)}
-          className="hidden sm:flex h-9 items-center gap-1.5 rounded-lg border border-[#A9DDE8] bg-[#E5F6FA] px-3 text-xs font-semibold text-[#078AA8] transition-colors hover:bg-[#D7F1F7] hover:text-[#067F9B] cursor-pointer"
+          className="hidden sm:flex h-9 items-center gap-1.5 rounded-lg border border-primary/40 bg-accent px-3 text-xs font-semibold text-primary transition-colors hover:bg-accent hover:text-primary cursor-pointer"
           title={recordTitle}
         >
-          <Mic className="h-4 w-4 text-[#079FBE] shrink-0" />
+          <Mic className="h-4 w-4 text-primary shrink-0" />
           <span className="whitespace-nowrap">
             {language === "AR" ? "تسجيل جديد" : "+ Record Audio"}
           </span>
@@ -152,32 +157,32 @@ export const Topbar = memo(function Topbar() {
             openAI(true);
           }}
           title={aiPillTooltip}
-          className="hidden xl:flex items-center gap-2 rounded-full border border-border bg-[#F5FAFC] px-3 py-1 text-[11px] font-semibold text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#E5F6FA] hover:text-[#078AA8] cursor-pointer"
+          className="hidden xl:flex items-center gap-2 rounded-full border border-border bg-secondary px-3 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary cursor-pointer"
         >
           {isAiWarming ? (
-            <Loader2 className="h-3 w-3 animate-spin text-[#079FBE] shrink-0" />
+            <Loader2 className="h-3 w-3 animate-spin text-primary shrink-0" />
           ) : (
-            <span className="h-2 w-2 shrink-0 rounded-full bg-[#079FBE]" />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
           )}
-          <span className="tracking-wide font-mono whitespace-nowrap text-[#078AA8]">
+          <span className="tracking-wide font-mono whitespace-nowrap text-primary">
             {aiPillLabel}
           </span>
         </button>
       </div>
 
       {/* CENTER SECTION: Responsive Search */}
-      <div className="flex min-w-0 flex-1 items-center justify-center sm:px-2 max-w-md lg:max-w-lg mx-auto">
+      <div className="hidden min-[380px]:flex min-w-0 flex-1 items-center justify-center sm:px-2 max-w-md lg:max-w-lg mx-auto">
         <button
           type="button"
           onClick={() => openCommand(true)}
           aria-label={t("searchPlaceholder")}
-          className="flex h-10 sm:h-9 w-full min-w-0 items-center justify-center sm:justify-start gap-2.5 rounded-full border border-border bg-[#F5FAFC] px-2.5 sm:px-3.5 text-xs sm:text-sm text-muted-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-foreground cursor-pointer select-none"
+          className="flex h-10 sm:h-9 w-full min-w-0 items-center justify-center sm:justify-start gap-2.5 rounded-full border border-border bg-secondary px-2.5 sm:px-3.5 text-xs sm:text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground cursor-pointer select-none"
         >
-          <Search className="h-4 w-4 shrink-0 text-[#079FBE]" />
+          <Search className="h-4 w-4 shrink-0 text-primary" />
           <span className="hidden min-[420px]:inline truncate font-medium">
             {t("searchPlaceholder")}
           </span>
-          <kbd className="ms-auto hidden items-center gap-1 rounded-md border border-border bg-white px-2 py-0.5 text-[10.5px] font-mono font-medium text-[#667783] md:inline-flex shrink-0">
+          <kbd className="ms-auto hidden items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[10.5px] font-mono font-medium text-muted-foreground md:inline-flex shrink-0">
             <CmdIcon className="h-3 w-3" />K
           </kbd>
         </button>
@@ -189,17 +194,17 @@ export const Topbar = memo(function Topbar() {
           id="topbar-ask-ai-btn"
           type="button"
           onClick={() => openAI(true)}
-          className="flex h-10 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-[#079FBE] px-2.5 sm:px-3.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#067F9B] cursor-pointer shadow-xs"
+          className="flex h-10 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-2.5 sm:px-3.5 text-xs sm:text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer shadow-xs"
           title={t("askAi")}
           aria-label={t("askAi")}
         >
-          <Sparkles className="h-4 w-4 shrink-0 text-white" />
+          <Sparkles className="h-4 w-4 shrink-0 text-primary-foreground" />
           <span className="hidden md:inline whitespace-nowrap">{t("askAi")}</span>
         </button>
 
         <Link
           to="/calendar"
-          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE]"
+          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
           aria-label="Calendar"
           title={language === "AR" ? "الجدول والتقويم" : "Calendar & Schedule"}
         >
@@ -214,7 +219,7 @@ export const Topbar = memo(function Topbar() {
 
         <Link
           to="/settings"
-          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE]"
+          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
           aria-label="Settings"
           title="Settings"
         >
@@ -229,16 +234,16 @@ export const Topbar = memo(function Topbar() {
               aria-expanded={accountOpen}
               aria-haspopup="menu"
               aria-label={language === "AR" ? "حساب المستخدم" : "Account menu"}
-              className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-border bg-card px-1.5 sm:px-2 text-xs font-semibold text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] cursor-pointer"
+              className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-border bg-card px-1.5 sm:px-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent cursor-pointer"
             >
               <UserAvatar
                 avatarUrl={user.avatarUrl}
                 name={user.name}
                 initials={user.initials}
-                className="h-6.5 w-6.5 rounded-md border border-[#A9DDE8] text-[11px]"
+                className="h-6.5 w-6.5 rounded-md border border-primary/40 text-[11px]"
               />
               {isGuest && (
-                <span className="hidden xl:inline text-[11px] font-medium text-[#078AA8]">
+                <span className="hidden xl:inline text-[11px] font-medium text-primary">
                   {language === "AR" ? "ضيف" : "Guest"}
                 </span>
               )}
@@ -255,7 +260,7 @@ export const Topbar = memo(function Topbar() {
                 <div className="border-b border-border px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
-                    <span className="shrink-0 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#078AA8]">
+                    <span className="shrink-0 rounded-md border border-primary/40 bg-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
                       {isGuest ? (language === "AR" ? "ضيف" : "Guest") : user.role}
                     </span>
                   </div>
@@ -274,7 +279,7 @@ export const Topbar = memo(function Topbar() {
                       to={"/login" as never}
                       onClick={() => setAccountOpen(false)}
                       role="menuitem"
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#079FBE] transition-colors hover:bg-[#F0FAFC]"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-primary transition-colors hover:bg-accent"
                     >
                       <LogIn className="h-3.5 w-3.5" />
                       <span>
@@ -288,12 +293,12 @@ export const Topbar = memo(function Topbar() {
                       to="/profile"
                       onClick={() => setAccountOpen(false)}
                       role="menuitem"
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-[#F0FAFC]"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                     >
-                      <UserIcon className="h-3.5 w-3.5 text-[#079FBE]" />
+                      <UserIcon className="h-3.5 w-3.5 text-primary" />
                       <span>{language === "AR" ? "الملف الشخصي" : "Profile"}</span>
                       {user.emailVerified && (
-                        <ShieldCheck className="ms-auto h-3.5 w-3.5 text-[#079FBE]" />
+                        <ShieldCheck className="ms-auto h-3.5 w-3.5 text-primary" />
                       )}
                     </Link>
                   )}

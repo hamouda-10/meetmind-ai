@@ -1120,7 +1120,7 @@ export default function TranscriptView() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => setLiveRecorderOpen(true)}
-              className="h-9 px-4 gap-2 text-xs font-semibold cursor-pointer bg-[#079FBE] text-white hover:bg-[#067F9B]"
+              className="h-9 px-4 gap-2 text-xs font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
             >
               <Mic className="h-4 w-4" />
               {isArabic ? "بدء تسجيل مباشر" : "Start Live Recording"}
@@ -1306,7 +1306,7 @@ export default function TranscriptView() {
                           : "Audio ready for playback & sync"}
                       </span>
                     ) : (
-                      <span className="text-[#078AA8] font-medium inline-flex items-center gap-1.5 text-[11px]">
+                      <span className="text-primary font-medium inline-flex items-center gap-1.5 text-[11px]">
                         <span>
                           {audioErrorReason ||
                             (isArabic
@@ -1459,22 +1459,22 @@ export default function TranscriptView() {
           {/* Analysis Status Banners */}
           {currentSelection && currentSelection.item.analysisStatus === "Unavailable" && (
             <div
-              className={`p-4 rounded-xl border border-[#A9DDE8] bg-[#E5F6FA] text-[#17212B] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs ${isRtl ? "text-right" : "text-left"}`}
+              className={`p-4 rounded-xl border border-primary/40 bg-accent text-foreground flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs ${isRtl ? "text-right" : "text-left"}`}
             >
               <div className="flex items-start gap-3">
-                <AlertCircle className="h-5 w-5 text-[#079FBE] shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-primary shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <div className="text-sm font-semibold text-[#17212B] flex flex-wrap items-center gap-2">
+                  <div className="text-sm font-semibold text-foreground flex flex-wrap items-center gap-2">
                     <span>
                       {isArabic
                         ? "التفريغ الصوتي مكتمل ومحفوظ بنجاح"
                         : "Audio transcript complete & preserved"}
                     </span>
-                    <span className="text-xs px-2 py-0.5 rounded bg-white text-[#078AA8] border border-[#A9DDE8] font-mono">
+                    <span className="text-xs px-2 py-0.5 rounded bg-card text-primary border border-primary/40 font-mono">
                       HTTP 503 UNAVAILABLE
                     </span>
                   </div>
-                  <div className="text-xs text-[#667783] leading-relaxed">
+                  <div className="text-xs text-muted-foreground leading-relaxed">
                     {currentSelection.item.analysisError ||
                       (isArabic
                         ? "خوادم الذكاء الاصطناعي تشهد ضغطاً عالياً ومؤقتاً. تم حفظ الصوت والتفريغ النصي بنسبة 100%. يمكنك الضغط على 'إعادة محاولة التحليل' الآن أو لاحقاً دون إعادة تسجيل الصوت."
@@ -1486,7 +1486,7 @@ export default function TranscriptView() {
                 size="sm"
                 onClick={handleRetryAnalysis}
                 disabled={isRetryingAnalysis}
-                className="shrink-0 bg-[#079FBE] hover:bg-[#067F9B] text-white font-semibold text-xs gap-1.5 cursor-pointer shadow-xs"
+                className="shrink-0 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs gap-1.5 cursor-pointer shadow-xs"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isRetryingAnalysis ? "animate-spin" : ""}`} />
                 {isArabic ? "إعادة محاولة التحليل الآن" : "Retry Analysis Now"}
@@ -1566,7 +1566,7 @@ export default function TranscriptView() {
                   variant="outline"
                   onClick={handleRetranscribeWithWhisper}
                   disabled={isRetranscribing || !audioAvailable}
-                  className="cursor-pointer text-xs gap-1.5 border-[#A9DDE8] hover:border-[#079FBE] hover:bg-[#E5F6FA]"
+                  className="cursor-pointer text-xs gap-1.5 border-primary/40 hover:border-primary hover:bg-accent"
                   title={
                     !audioAvailable
                       ? isArabic
@@ -1578,7 +1578,7 @@ export default function TranscriptView() {
                   }
                 >
                   <RefreshCw
-                    className={`h-3.5 w-3.5 text-[#079FBE] ${isRetranscribing ? "animate-spin" : ""}`}
+                    className={`h-3.5 w-3.5 text-primary ${isRetranscribing ? "animate-spin" : ""}`}
                   />
                   {isRetranscribing
                     ? isArabic
@@ -1621,9 +1621,9 @@ export default function TranscriptView() {
                   variant="outline"
                   onClick={handleExtractImportantSentences}
                   disabled={isGeneratingAnalysis}
-                  className="cursor-pointer text-xs gap-1.5 border-[#DCEBF0] hover:border-[#A9DDE8] hover:bg-[#E5F6FA]"
+                  className="cursor-pointer text-xs gap-1.5 border-border hover:border-primary/40 hover:bg-accent"
                 >
-                  <Quote className="h-3.5 w-3.5 text-[#079FBE]" />
+                  <Quote className="h-3.5 w-3.5 text-primary" />
                   {isArabic ? "استخراج الجمل المهمة" : "Important Quotes"}
                 </Button>
 
@@ -1633,9 +1633,9 @@ export default function TranscriptView() {
                   variant="outline"
                   onClick={handleExtractTasks}
                   disabled={isGeneratingAnalysis}
-                  className="cursor-pointer text-xs gap-1.5 border-[#DCEBF0] hover:border-[#A9DDE8] hover:bg-[#E5F6FA]"
+                  className="cursor-pointer text-xs gap-1.5 border-border hover:border-primary/40 hover:bg-accent"
                 >
-                  <CheckSquare className="h-3.5 w-3.5 text-[#079FBE]" />
+                  <CheckSquare className="h-3.5 w-3.5 text-primary" />
                   {isArabic ? "استخراج المهام" : "Extract Tasks"}
                 </Button>
 
@@ -1645,10 +1645,10 @@ export default function TranscriptView() {
                   variant="outline"
                   onClick={handleGenerateQuiz}
                   disabled={isGeneratingQuiz}
-                  className="cursor-pointer text-xs gap-1.5 border-[#DCEBF0] hover:border-[#A9DDE8] hover:bg-[#E5F6FA]"
+                  className="cursor-pointer text-xs gap-1.5 border-border hover:border-primary/40 hover:bg-accent"
                 >
                   <Brain
-                    className={`h-3.5 w-3.5 text-[#079FBE] ${isGeneratingQuiz ? "animate-pulse" : ""}`}
+                    className={`h-3.5 w-3.5 text-primary ${isGeneratingQuiz ? "animate-pulse" : ""}`}
                   />
                   {isArabic ? "إنشاء كويز" : "Generate Quiz"}
                 </Button>
@@ -1753,7 +1753,7 @@ export default function TranscriptView() {
 
           {/* Main Workspace Navigation: 4 Core Capabilities */}
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList className="h-auto w-full grid grid-cols-2 md:grid-cols-4 bg-[#F5FAFC] p-1 border border-border rounded-xl gap-1">
+            <TabsList className="h-auto w-full grid grid-cols-2 md:grid-cols-4 bg-secondary p-1 border border-border rounded-xl gap-1">
               <TabsTrigger
                 value="transcript"
                 className="gap-1.5 text-xs font-semibold cursor-pointer"
@@ -1766,7 +1766,7 @@ export default function TranscriptView() {
                 {isArabic ? "تلخيص المحاضرة" : "Summary"}
               </TabsTrigger>
               <TabsTrigger value="quiz" className="gap-1.5 text-xs font-semibold cursor-pointer">
-                <Brain className="h-3.5 w-3.5 text-[#079FBE]" />
+                <Brain className="h-3.5 w-3.5 text-primary" />
                 {isArabic ? "كويز تفاعلي" : "Interactive Quiz"}
               </TabsTrigger>
               <TabsTrigger
@@ -1860,9 +1860,9 @@ export default function TranscriptView() {
                     currentSelection.item.transcriptionStatus === "Processing" ? (
                       <Badge
                         variant="outline"
-                        className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] font-mono text-[11px] gap-1.5"
+                        className="border-primary/40 bg-accent text-primary font-mono text-[11px] gap-1.5"
                       >
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#079FBE] animate-pulse" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
                         {isArabic
                           ? "تفريغ مباشر (قيد المعالجة — غير نهائي)"
                           : "Live Transcript (In Progress — Not Final)"}
@@ -1937,8 +1937,8 @@ export default function TranscriptView() {
                         className={`text-xs font-mono ${
                           currentSelection?.item.transcriptStatus === "live" ||
                           currentSelection?.item.transcriptionStatus === "Processing"
-                            ? "border-[#A9DDE8] text-[#078AA8]"
-                            : "border-[#A9DDE8] text-[#079FBE]"
+                            ? "border-primary/40 text-primary"
+                            : "border-primary/40 text-primary"
                         }`}
                       >
                         {currentSelection?.item.transcriptStatus === "live" ||
@@ -2120,9 +2120,9 @@ export default function TranscriptView() {
                   </GlassCard>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <GlassCard className="p-5 space-y-3 border-[#A9DDE8]">
+                    <GlassCard className="p-5 space-y-3 border-primary/40">
                       <div className="flex items-center justify-between border-b border-border/40 pb-2">
-                        <span className="text-xs font-bold text-[#078AA8] font-mono">
+                        <span className="text-xs font-bold text-primary font-mono">
                           1. RAW ASR TRANSCRIPT
                         </span>
                         <span className="text-[11px] text-muted-foreground font-mono">
@@ -2408,7 +2408,7 @@ export default function TranscriptView() {
               <GlassCard className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
                   <h3 className="font-display text-base font-semibold flex items-center gap-2">
-                    <Brain className="h-4 w-4 text-[#079FBE]" />
+                    <Brain className="h-4 w-4 text-primary" />
                     {isArabic
                       ? "اختبار أكاديمي تفاعلي من المحاضرة"
                       : "Interactive Lecture Assessment Quiz"}
@@ -2462,7 +2462,7 @@ export default function TranscriptView() {
 
               {isGeneratingQuiz ? (
                 <GlassCard className="p-12 text-center space-y-3">
-                  <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#E5F6FA] text-[#079FBE] mx-auto">
+                  <div className="grid h-12 w-12 place-items-center rounded-2xl bg-accent text-primary mx-auto">
                     <RefreshCw className="h-6 w-6 animate-spin" />
                   </div>
                   <h4 className="font-semibold text-base">
@@ -2810,13 +2810,13 @@ export default function TranscriptView() {
                       <GlassCard className="p-4 space-y-3 text-right md:col-span-2">
                         <h4 className="font-semibold text-sm text-primary flex items-center gap-1.5 justify-end">
                           النقاط البارزة المصنفة زمنياً
-                          <Sparkles className="h-4 w-4 text-[#079FBE]" />
+                          <Sparkles className="h-4 w-4 text-primary" />
                         </h4>
                         <div className="grid gap-2 sm:grid-cols-2">
                           {currentSelection.item.highlights.map((hl, i) => (
                             <div
                               key={i}
-                              className="p-3 rounded-xl bg-[#F5FAFC] border border-[#DCEBF0] text-xs space-y-1.5"
+                              className="p-3 rounded-xl bg-secondary border border-border text-xs space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2 text-[10px]">
                                 <Badge variant="secondary" className="font-mono">
@@ -2825,7 +2825,7 @@ export default function TranscriptView() {
                                 <div className="flex items-center gap-1.5">
                                   <Badge
                                     variant="outline"
-                                    className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
+                                    className="border-primary/40 bg-accent text-primary"
                                   >
                                     {hl.category} · {hl.priority}
                                   </Badge>
@@ -2913,7 +2913,7 @@ export default function TranscriptView() {
                                       item.priority === "high" &&
                                         "border-destructive/40 text-destructive bg-destructive/10",
                                       item.priority === "medium" &&
-                                        "border-[#A9DDE8] text-[#078AA8] bg-[#E5F6FA]",
+                                        "border-primary/40 text-primary bg-accent",
                                       item.priority === "low" &&
                                         "border-muted-foreground/40 text-muted-foreground bg-muted/10",
                                     )}
@@ -3006,7 +3006,7 @@ export default function TranscriptView() {
                       <GlassCard className="p-4 space-y-3 text-right">
                         <h4 className="font-semibold text-sm text-primary flex items-center gap-1.5 justify-end">
                           النقاط التي تم التأكيد عليها بشدة
-                          <AlertTriangle className="h-3.5 w-3.5 text-[#079FBE]" />
+                          <AlertTriangle className="h-3.5 w-3.5 text-primary" />
                         </h4>
                         <ul className="space-y-1.5 text-xs">
                           {currentAnalysis.emphasizedPoints.map((pt: string, i: number) => (
@@ -3015,7 +3015,7 @@ export default function TranscriptView() {
                               className="flex items-start gap-2 justify-end text-muted-foreground"
                             >
                               <span>{pt}</span>
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#079FBE] mt-1.5 shrink-0" />
+                              <span className="h-1.5 w-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
                             </li>
                           ))}
                         </ul>

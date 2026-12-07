@@ -102,13 +102,13 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
 
   return (
     <div
-      className={`relative flex flex-col justify-between rounded-2xl border border-[#DCEBF0] bg-white shadow-xs overflow-hidden select-none ${className}`}
+      className={`relative flex flex-col justify-between rounded-2xl border border-border bg-card shadow-xs overflow-hidden select-none ${className}`}
     >
       {/* Top Header Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-1 px-3 pt-2.5 pb-1.5 border-b border-[#DCEBF0] bg-[#F5FAFC]">
+      <div className="relative z-10 flex items-center justify-between gap-1 px-3 pt-2.5 pb-1.5 border-b border-border bg-secondary">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Cpu className="h-3.5 w-3.5 text-[#079FBE] shrink-0" />
-          <span className="text-xs font-bold text-[#17212B] tracking-wide truncate">
+          <Cpu className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span className="text-xs font-bold text-foreground tracking-wide truncate">
             {isArabic ? "مؤشر الأداء" : "AI Radar"}
           </span>
         </div>
@@ -120,12 +120,12 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
             onClick={() => setActiveTab("tasks")}
             className={`inline-flex items-center gap-1 h-6 px-1.5 text-[9.5px] font-semibold rounded-md border transition-colors cursor-pointer ${
               activeTab === "tasks"
-                ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
-                : "border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE]"
+                ? "border-primary/40 bg-accent text-primary"
+                : "border-border bg-card text-muted-foreground hover:text-primary"
             }`}
             title={isArabic ? "مؤشر إنجاز المهام" : "Tasks Completion Radar"}
           >
-            <CheckSquare className="h-2.5 w-2.5 text-[#079FBE]" />
+            <CheckSquare className="h-2.5 w-2.5 text-primary" />
             <span>{isArabic ? "المهام" : "Tasks"}</span>
           </button>
 
@@ -134,12 +134,12 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
             onClick={() => setActiveTab("analytics")}
             className={`inline-flex items-center gap-1 h-6 px-1.5 text-[9.5px] font-semibold rounded-md border transition-colors cursor-pointer ${
               activeTab === "analytics"
-                ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
-                : "border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE]"
+                ? "border-primary/40 bg-accent text-primary"
+                : "border-border bg-card text-muted-foreground hover:text-primary"
             }`}
             title={isArabic ? "تحليلات الأداء والوقت" : "ASR & Time Analytics"}
           >
-            <BarChart3 className="h-2.5 w-2.5 text-[#079FBE]" />
+            <BarChart3 className="h-2.5 w-2.5 text-primary" />
             <span>{isArabic ? "تحليل" : "Stats"}</span>
           </button>
 
@@ -148,31 +148,31 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
             onClick={() => setActiveTab("study")}
             className={`inline-flex items-center gap-1 h-6 px-1.5 text-[9.5px] font-semibold rounded-md border transition-colors cursor-pointer ${
               activeTab === "study"
-                ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
-                : "border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE]"
+                ? "border-primary/40 bg-accent text-primary"
+                : "border-border bg-card text-muted-foreground hover:text-primary"
             }`}
             title={isArabic ? "جاهزية الاختبارات الذكية" : "AI Quiz Readiness"}
           >
-            <GraduationCap className="h-2.5 w-2.5 text-[#079FBE]" />
+            <GraduationCap className="h-2.5 w-2.5 text-primary" />
             <span>{isArabic ? "كويز" : "Quiz"}</span>
           </button>
         </div>
       </div>
 
       {/* Central Progress Ring & Telemetry */}
-      <div className="relative flex-1 flex items-center justify-between gap-2 px-3 py-1 bg-white overflow-hidden">
+      <div className="relative flex-1 flex items-center justify-between gap-2 px-3 py-1 bg-card overflow-hidden">
         <div className="hidden min-[380px]:flex flex-col gap-1.5 text-[9.5px] font-mono min-w-0">
-          <div className="rounded-lg border border-[#DCEBF0] bg-[#F5FAFC] px-2 py-1">
-            <div className="text-[8.5px] text-[#8A9AA5] uppercase">
+          <div className="rounded-lg border border-border bg-secondary px-2 py-1">
+            <div className="text-[8.5px] text-muted-foreground uppercase">
               {isArabic ? "المؤشر الأول" : "Primary"}
             </div>
-            <div className="font-bold text-[#17212B] truncate">{tabData.metricLeft}</div>
+            <div className="font-bold text-foreground truncate">{tabData.metricLeft}</div>
           </div>
-          <div className="rounded-lg border border-[#DCEBF0] bg-[#F5FAFC] px-2 py-1">
-            <div className="text-[8.5px] text-[#8A9AA5] uppercase">
+          <div className="rounded-lg border border-border bg-secondary px-2 py-1">
+            <div className="text-[8.5px] text-muted-foreground uppercase">
               {isArabic ? "المؤشر الثاني" : "Secondary"}
             </div>
-            <div className="font-bold text-[#078AA8] truncate">{tabData.metricRight}</div>
+            <div className="font-bold text-primary truncate">{tabData.metricRight}</div>
           </div>
         </div>
 
@@ -181,7 +181,7 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
           className="relative mx-auto flex h-24 w-24 shrink-0 items-center justify-center group cursor-pointer"
           title={tabData.cta}
         >
-          <div className="pointer-events-none absolute inset-0 rounded-full border border-dashed border-[#A9DDE8]" />
+          <div className="pointer-events-none absolute inset-0 rounded-full border border-dashed border-primary/40" />
           <svg className="pointer-events-none absolute h-22 w-22 -rotate-90" viewBox="0 0 84 84">
             <circle cx="42" cy="42" r={radius} fill="none" stroke="#E5F6FA" strokeWidth="4" />
             <circle
@@ -198,11 +198,11 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
             />
           </svg>
 
-          <div className="relative z-10 flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#DCEBF0] bg-[#F0FAFC] group-hover:border-[#079FBE] transition-colors">
-            <span className="font-mono text-sm font-extrabold text-[#079FBE] leading-none">
+          <div className="relative z-10 flex h-16 w-16 flex-col items-center justify-center rounded-full border border-border bg-accent group-hover:border-primary transition-colors">
+            <span className="font-mono text-sm font-extrabold text-primary leading-none">
               {tabData.percent}%
             </span>
-            <span className="mt-0.5 text-[8.5px] font-semibold text-[#667783] truncate max-w-[56px]">
+            <span className="mt-0.5 text-[8.5px] font-semibold text-muted-foreground truncate max-w-[56px]">
               {tabData.label}
             </span>
           </div>
@@ -210,22 +210,22 @@ export const AIRadar3DCard = memo(function AIRadar3DCard({
       </div>
 
       {/* Bottom Interactive Action Bar */}
-      <div className="relative z-10 px-3 py-1.5 bg-[#F5FAFC] border-t border-[#DCEBF0] flex items-center justify-between gap-2 text-[10px]">
-        <span className="text-[#667783] truncate flex items-center gap-1 min-w-0">
+      <div className="relative z-10 px-3 py-1.5 bg-secondary border-t border-border flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-muted-foreground truncate flex items-center gap-1 min-w-0">
           {activeTab === "analytics" ? (
-            <Clock className="h-3 w-3 text-[#079FBE] shrink-0" />
+            <Clock className="h-3 w-3 text-primary shrink-0" />
           ) : (
-            <Sparkles className="h-3 w-3 text-[#079FBE] shrink-0" />
+            <Sparkles className="h-3 w-3 text-primary shrink-0" />
           )}
           <span className="truncate">{tabData.subtext}</span>
         </span>
 
         <Link
           to={tabData.route}
-          className="inline-flex items-center gap-1 font-mono font-bold text-[#078AA8] hover:text-[#067F9B] transition-colors shrink-0"
+          className="inline-flex items-center gap-1 font-mono font-bold text-primary hover:text-primary transition-colors shrink-0"
         >
           <span>{tabData.cta}</span>
-          <ArrowUpRight className="h-3 w-3 text-[#079FBE]" />
+          <ArrowUpRight className="h-3 w-3 text-primary" />
         </Link>
       </div>
     </div>

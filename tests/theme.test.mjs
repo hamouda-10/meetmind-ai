@@ -23,35 +23,49 @@ function collectFrontendFiles(dir, out = []) {
   return out;
 }
 
-describe("MeetMind AI — Pure White & Cyan Brand System & Zero-Gold Verification", () => {
-  test("enforces White & Cyan as default theme and maps legacy dark/gold preferences safely to White & Cyan", () => {
+describe("MeetMind AI — Dual Global Theme System (White & Sky Blue + Black & White) & Zero-Gold Verification", () => {
+  test("enforces White & Sky Blue as default theme, Black & White as alternative, and maps legacy preferences safely", () => {
     const src = readRel("src/lib/theme.ts");
     assert.match(src, /export const DEFAULT_THEME:\s*ThemeId\s*=\s*"sky-blue"/);
     assert.match(src, /id:\s*"sky-blue"/);
-    assert.match(src, /id:\s*"pure-white"/);
-    assert.match(src, /label:\s*"White & Cyan"/);
-    assert.match(src, /label:\s*"Pure White"/);
+    assert.match(src, /id:\s*"black-white"/);
+    assert.match(src, /label:\s*"White & Sky Blue"/);
+    assert.match(src, /label:\s*"Black & White"/);
     assert.doesNotMatch(src, /label:\s*"Black & Gold"/);
     assert.doesNotMatch(src, /#D4AF37|#F5D77F|#FFD700/i);
     assert.match(src, /export function normalizeTheme/);
   });
 
-  test("defines centralized Pure White & Cyan CSS design tokens with zero gold or black-gold blocks", () => {
+  test("defines exact White & Sky Blue (#57AED1) and Black & White (#090B0E) CSS tokens with zero gold", () => {
     const css = readRel("src/styles.css");
+    // White & Sky Blue tokens
     assert.match(css, /--bg-primary:\s*#ffffff/i);
     assert.match(css, /--bg-secondary:\s*#f5fafc/i);
     assert.match(css, /--surface:\s*#ffffff/i);
-    assert.match(css, /--surface-elevated:\s*#e5f6fa/i);
-    assert.match(css, /--selected:\s*#d7f1f7/i);
-    assert.match(css, /--cyan-pale:\s*#f0fafc/i);
-    assert.match(css, /--primary:\s*#079fbe/i);
-    assert.match(css, /--cyan-deep:\s*#078aa8/i);
-    assert.match(css, /--primary-hover:\s*#067f9b/i);
+    assert.match(css, /--primary:\s*#57aed1/i);
+    assert.match(css, /--primary-hover:\s*#439bc0/i);
+    assert.match(css, /--primary-active:\s*#368bb0/i);
+    assert.match(css, /--sky-soft:\s*#e5f3f9/i);
+    assert.match(css, /--sky-light:\s*#d5ecf6/i);
+    assert.match(css, /--sky-border:\s*#b9ddec/i);
     assert.match(css, /--text-primary:\s*#17212b/i);
-    assert.match(css, /--text-secondary:\s*#667783/i);
-    assert.match(css, /--text-muted:\s*#8a9aa5/i);
-    assert.match(css, /--border:\s*#dcebf0/i);
-    assert.match(css, /--border-active:\s*#a9dde8/i);
+    assert.match(css, /--text-secondary:\s*#637783/i);
+    assert.match(css, /--text-muted:\s*#8999a4/i);
+    assert.match(css, /--border:\s*#dcebf1/i);
+
+    // Black & White tokens
+    assert.match(css, /html\[data-theme="black-white"\]/);
+    assert.match(css, /--bg-primary:\s*#090b0e/i);
+    assert.match(css, /--bg-secondary:\s*#11151a/i);
+    assert.match(css, /--surface:\s*#171d23/i);
+    assert.match(css, /--surface-elevated:\s*#202830/i);
+    assert.match(css, /--text-secondary:\s*#c4cdd5/i);
+    assert.match(css, /--text-muted:\s*#8995a0/i);
+    assert.match(css, /--border:\s*#303b45/i);
+
+    // Atomic orbital keyframes & reduced motion
+    assert.match(css, /@keyframes mm-orbit-spin/);
+    assert.match(css, /prefers-reduced-motion:\s*reduce/);
 
     assert.doesNotMatch(css, /data-theme="black-gold"/);
     assert.doesNotMatch(css, /#d4af37|#b8952b|#e6c869|#c9a227|#f1c40f|#ffd700|#daa520|#cfb53b/i);
@@ -80,18 +94,18 @@ describe("MeetMind AI — Pure White & Cyan Brand System & Zero-Gold Verificatio
     );
   });
 
-  test("serves synchronous zero-FOUC White & Cyan theme init script in SSR HTML", async () => {
+  test("serves synchronous zero-FOUC dual-theme init script in SSR HTML", async () => {
     const res = await fetch(`${BASE_URL}/login`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /meetmind-theme-v3/);
+    assert.match(html, /meetmind-theme-v4/);
     assert.match(html, /sky-blue/);
-    assert.match(html, /pure-white/);
+    assert.match(html, /black-white/);
     assert.match(html, /dataset\.theme/);
     assert.match(html, /theme-color" content="#FFFFFF"/i);
   });
 
-  test("exposes accessible Theme Selector (White & Cyan, Pure White) in Navbar, Settings, and Command Palette", () => {
+  test("exposes accessible Theme Selector (White & Sky Blue, Black & White) in Navbar, Settings, and Command Palette", () => {
     const switcher = readRel("src/components/topbar/theme-toggle.tsx");
     assert.match(switcher, /role="menu"/);
     assert.match(switcher, /role="menuitemradio"/);
@@ -105,8 +119,13 @@ describe("MeetMind AI — Pure White & Cyan Brand System & Zero-Gold Verificatio
     assert.match(settings, /aria-pressed/);
 
     const cmd = readRel("src/components/command/command-palette.tsx");
-    assert.match(cmd, /White &amp; Cyan/);
-    assert.match(cmd, /Pure White/);
+    assert.match(cmd, /White &amp; Sky Blue/);
+    assert.match(cmd, /Black &amp; White/);
     assert.doesNotMatch(cmd, /Black &amp; Gold|#D4AF37/i);
+
+    const micCore = readRel("src/components/dashboard/central-mic-core.tsx");
+    assert.match(micCore, /mm-speech-core/);
+    assert.match(micCore, /mm-orbit-rotor/);
+    assert.match(micCore, /--speech-core-bg/);
   });
 });

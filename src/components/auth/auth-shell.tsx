@@ -36,12 +36,12 @@ function AuthHeroLogo({ variant }: { variant: "desktop" | "compact-hero" }) {
               "radial-gradient(circle, rgba(229, 246, 250, 0.95) 0%, rgba(240, 250, 252, 0.5) 55%, transparent 75%)",
           }}
         />
-        <div className="relative z-10 rounded-[30px] border-2 border-[#A9DDE8] bg-white p-2 shadow-sm">
+        <div className="relative z-10 rounded-[30px] border-2 border-primary/40 bg-card p-2 shadow-sm">
           <div
             className={
               isDesktop
-                ? "relative h-[132px] w-[132px] xl:h-[152px] xl:w-[152px] overflow-hidden rounded-[22px] bg-[#F0FAFC]"
-                : "relative h-[96px] w-[96px] sm:h-[116px] sm:w-[116px] overflow-hidden rounded-[20px] bg-[#F0FAFC]"
+                ? "relative h-[132px] w-[132px] xl:h-[152px] xl:w-[152px] overflow-hidden rounded-[22px] bg-accent"
+                : "relative h-[96px] w-[96px] sm:h-[116px] sm:w-[116px] overflow-hidden rounded-[20px] bg-accent"
             }
           >
             <MeetMindMark />
@@ -57,8 +57,8 @@ function AuthHeroLogo({ variant }: { variant: "desktop" | "compact-hero" }) {
         <span
           className={
             isDesktop
-              ? "font-display text-3xl font-black tracking-tight text-[#17212B] xl:text-[2.1rem]"
-              : "font-display text-2xl font-black tracking-tight text-[#17212B] sm:text-[1.75rem]"
+              ? "font-display text-3xl font-black tracking-tight text-foreground xl:text-[2.1rem]"
+              : "font-display text-2xl font-black tracking-tight text-foreground sm:text-[1.75rem]"
           }
         >
           MeetMind
@@ -66,8 +66,8 @@ function AuthHeroLogo({ variant }: { variant: "desktop" | "compact-hero" }) {
         <span
           className={
             isDesktop
-              ? "font-display text-3xl font-black tracking-tight text-[#079FBE] xl:text-[2.1rem]"
-              : "font-display text-2xl font-black tracking-tight text-[#079FBE] sm:text-[1.75rem]"
+              ? "font-display text-3xl font-black tracking-tight text-primary xl:text-[2.1rem]"
+              : "font-display text-2xl font-black tracking-tight text-primary sm:text-[1.75rem]"
           }
         >
           AI
@@ -81,7 +81,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
   const { language, setLanguage, isRtl } = useTranslation();
   const setUiLanguage = useUIStore((s) => s.setLanguage);
   const resolvedTheme = useUIStore((s) => s.resolvedTheme);
-  const isPureWhite = resolvedTheme === "pure-white";
+  const isPureWhite = resolvedTheme === "black-white";
 
   const toggleLanguage = () => {
     const next = language === "AR" ? "EN" : "AR";
@@ -129,7 +129,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
   return (
     <div
       dir={isRtl ? "rtl" : "ltr"}
-      className="relative min-h-screen w-full overflow-x-clip bg-[#FFFFFF] text-[#17212B] selection:bg-[#E5F6FA] selection:text-[#078AA8]"
+      className="relative min-h-screen w-full overflow-x-clip bg-[#FFFFFF] text-foreground selection:bg-accent selection:text-primary"
     >
       {/* Clean Pure White & Cyan Background */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
@@ -156,9 +156,9 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
           type="button"
           onClick={toggleLanguage}
           aria-label={language === "AR" ? "Switch to English" : "التبديل إلى العربية"}
-          className="inline-flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-[#DCEBF0] bg-white px-3 text-xs font-semibold text-[#17212B] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE] cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Globe className="h-3.5 w-3.5 text-[#079FBE]" />
+          <Globe className="h-3.5 w-3.5 text-primary" />
           <span>{language === "AR" ? "English" : "العربية"}</span>
         </button>
       </header>
@@ -171,36 +171,38 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             <AuthHeroLogo variant="desktop" />
           </div>
 
-          <h1 className="font-display text-4xl font-extrabold tracking-tight text-[#17212B] text-balance xl:text-[2.65rem] xl:leading-[1.12]">
+          <h1 className="font-display text-4xl font-extrabold tracking-tight text-foreground text-balance xl:text-[2.65rem] xl:leading-[1.12]">
             {language === "AR" ? (
               <>
-                ذكاء الاجتماعات والمحاضرات، <span className="text-[#079FBE]">بدقة استثنائية.</span>
+                ذكاء الاجتماعات والمحاضرات، <span className="text-primary">بدقة استثنائية.</span>
               </>
             ) : (
               <>
                 Meeting &amp; lecture intelligence,{" "}
-                <span className="text-[#079FBE]">crafted for clarity.</span>
+                <span className="text-primary">crafted for clarity.</span>
               </>
             )}
           </h1>
 
-          <p className="mt-3.5 max-w-lg text-[15px] leading-relaxed text-[#667783]">
+          <p className="mt-3.5 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
             {language === "AR"
               ? "سجّل أو ارفع أي اجتماع أو محاضرة لتحصل على تفريغ نصي حقيقي وملخصات منظمة ومهام واختبارات تفاعلية في مساحة عمل آمنة."
               : "Record or upload any meeting or lecture to unlock verified transcripts, structured summaries, action items, and study tools in your private workspace."}
           </p>
 
-          <div className="mt-7 w-full max-w-lg divide-y divide-[#DCEBF0] border-t border-[#DCEBF0] pt-2">
+          <div className="mt-7 w-full max-w-lg divide-y divide-[#DCEBF0] border-t border-border pt-2">
             {highlights.map((item) => {
               const Icon = item.icon;
               return (
                 <div key={item.title} className="flex items-start gap-3.5 py-3.5">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#A9DDE8] bg-[#E5F6FA] text-[#079FBE]">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/40 bg-accent text-primary">
                     <Icon className="h-4 w-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-[#17212B]">{item.title}</h2>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#667783]">{item.desc}</p>
+                    <h2 className="text-sm font-semibold text-foreground">{item.title}</h2>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                      {item.desc}
+                    </p>
                   </div>
                 </div>
               );
@@ -214,23 +216,23 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             <AuthHeroLogo variant="compact-hero" />
           </div>
 
-          <div className="relative w-full overflow-hidden rounded-2xl border border-[#DCEBF0] bg-white p-5 shadow-md sm:p-8">
+          <div className="relative w-full overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-md sm:p-8">
             <div
-              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[#079FBE]"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-primary"
               aria-hidden="true"
             />
 
             <div className="mb-6">
-              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#17212B] text-balance">
+              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-foreground text-balance">
                 {title}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#667783]">{subtitle}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
             </div>
 
             {children}
 
             {footer && (
-              <div className="mt-6 border-t border-[#DCEBF0] pt-5 text-center text-sm text-[#667783]">
+              <div className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
                 {footer}
               </div>
             )}

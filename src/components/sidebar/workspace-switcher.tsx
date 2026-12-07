@@ -22,12 +22,12 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
       <PopoverTrigger asChild>
         <button
           className={cn(
-            "flex w-full items-center gap-2 rounded-xl border border-border bg-card p-2 text-start text-sm transition-colors duration-150 hover:border-[#A9DDE8] hover:bg-[#F0FAFC] cursor-pointer",
+            "flex w-full items-center gap-2 rounded-xl border border-border bg-card p-2 text-start text-sm transition-colors duration-150 hover:border-primary/40 hover:bg-accent cursor-pointer",
             collapsed && "justify-center",
           )}
         >
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#E5F6FA] border border-[#A9DDE8] text-[#079FBE] font-bold">
-            <Icon className="h-3.5 w-3.5 text-[#079FBE]" />
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent border border-primary/40 text-primary font-bold">
+            <Icon className="h-3.5 w-3.5 text-primary" />
           </div>
           {!collapsed && (
             <>
@@ -35,17 +35,17 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
                 <div className="truncate text-[12.5px] font-bold leading-tight text-foreground">
                   {current.name}
                 </div>
-                <div className="truncate text-[10px] uppercase tracking-wider font-semibold text-[#078AA8]">
+                <div className="truncate text-[10px] uppercase tracking-wider font-semibold text-primary">
                   {current.plan}
                 </div>
               </div>
-              <ChevronsUpDown className="h-3.5 w-3.5 text-[#667783]" />
+              <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
             </>
           )}
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-1 bg-popover border-border shadow-lg">
-        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#078AA8]">
+        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
           Workspaces
         </div>
         <div className="my-1 h-px bg-border" />
@@ -59,16 +59,16 @@ export function WorkspaceSwitcher({ collapsed = false }: { collapsed?: boolean }
                 setWorkspace(w.name);
                 setOpen(false);
               }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs font-medium hover:bg-[#E5F6FA] hover:text-[#078AA8] cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs font-medium hover:bg-accent hover:text-primary cursor-pointer"
             >
-              <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-[#E5F6FA] text-[#079FBE]">
-                <Ic className="h-3.5 w-3.5 text-[#079FBE]" />
+              <div className="grid h-6 w-6 shrink-0 place-items-center rounded bg-accent text-primary">
+                <Ic className="h-3.5 w-3.5 text-primary" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold text-xs text-foreground">{w.name}</div>
                 <div className="truncate text-[10px] text-muted-foreground">{w.plan}</div>
               </div>
-              {active && <Check className="h-3.5 w-3.5 text-[#079FBE]" />}
+              {active && <Check className="h-3.5 w-3.5 text-primary" />}
             </button>
           );
         })}

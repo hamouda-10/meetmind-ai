@@ -76,7 +76,7 @@ export function Card3D({
         }}
         className={cn(
           "relative rounded-2xl transition-all duration-300",
-          showBorder && "border border-[#DCEBF0] hover:border-[#A9DDE8]",
+          showBorder && "border border-border hover:border-primary/40",
           className,
         )}
         {...props}
