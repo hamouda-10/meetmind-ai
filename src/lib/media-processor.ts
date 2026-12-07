@@ -51,8 +51,8 @@ export const BLOCKED_NON_MEDIA_EXTENSIONS = new Set([
 ]);
 
 export const MAX_MEDIA_SIZE_BYTES = 500 * 1024 * 1024; // 500MB
-const CHUNK_THRESHOLD_BYTES = 4 * 1024 * 1024; // Files > 4MB stream in 4MB binary chunks
-const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
+const CHUNK_THRESHOLD_BYTES = 3.5 * 1024 * 1024; // Safely under Vercel 4.5MB serverless body limit
+const CHUNK_SIZE_BYTES = 3.5 * 1024 * 1024;
 
 export interface SavedActiveUploadJob {
   jobId: string;
@@ -206,6 +206,7 @@ async function uploadLargeFileInChunks(params: {
     throw new Error("Failed to initialize chunked upload session.");
   }
 
+  const sessionToken = initRes.sessionToken;
   const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
   const chunkLoadedBytes = new Array<number>(totalChunks).fill(0);
   const reportBytesProgress = () => {
@@ -216,8 +217,12 @@ async function uploadLargeFileInChunks(params: {
     onUploadProgress(pct);
   };
 
-  // Parallel binary chunk upload (concurrency = 4) with real byte-level XHR progress
-  const maxConcurrency = Math.min(4, totalChunks);
+  // Respect server-advertised storage concurrency (3 for durable Blob/Postgres/Local FS, 1 if ephemeral)
+  const serverConcurrency =
+    typeof initRes.recommendedConcurrency === "number" && initRes.recommendedConcurrency >= 1
+      ? initRes.recommendedConcurrency
+      : 3;
+  const maxConcurrency = Math.min(4, serverConcurrency, totalChunks);
   let nextChunkIndex = 0;
   let fatalErr: unknown = null;
 
@@ -234,10 +239,16 @@ async function uploadLargeFileInChunks(params: {
       let lastErr: unknown;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          await api.uploadChunk(initRes.uploadId!, i, chunkBlob, (loaded) => {
-            chunkLoadedBytes[i] = Math.min(chunkSize, loaded);
-            reportBytesProgress();
-          });
+          await api.uploadChunk(
+            initRes.uploadId!,
+            i,
+            chunkBlob,
+            (loaded) => {
+              chunkLoadedBytes[i] = Math.min(chunkSize, loaded);
+              reportBytesProgress();
+            },
+            sessionToken,
+          );
           chunkLoadedBytes[i] = chunkSize;
           reportBytesProgress();
           uploaded = true;
@@ -245,7 +256,7 @@ async function uploadLargeFileInChunks(params: {
         } catch (err) {
           lastErr = err;
           chunkLoadedBytes[i] = 0;
-          await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
         }
       }
       if (!uploaded) {
@@ -260,13 +271,13 @@ async function uploadLargeFileInChunks(params: {
     throw fatalErr;
   }
 
-  const doneRes = await api.completeChunkedUpload(initRes.uploadId);
+  const doneRes = await api.completeChunkedUpload(initRes.uploadId, sessionToken);
   if (onUploadProgress) onUploadProgress(100);
   return {
     jobId: doneRes.jobId,
     resourceId: doneRes.resourceId,
     resourceType: (doneRes.resourceType as "meeting" | "lecture") || type,
-    deduplicated: (doneRes as unknown as { deduplicated?: boolean }).deduplicated,
+    deduplicated: doneRes.deduplicated,
   };
 }
 

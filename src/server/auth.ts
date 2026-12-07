@@ -673,3 +673,134 @@ export function authenticateRequest(req: Request): AuthRequestResult {
     isGuest: Boolean(verified.claims.isGuest || user.isGuest || user.role === "guest"),
   };
 }
+
+/**
+ * Signs a short-lived, resource-scoped HMAC media playback/download token so HTML5 `<audio src>`
+ * and `<a download>` work reliably even when cookies are blocked/expired or Bearer-only auth is active.
+ */
+export function signMediaAccessToken(
+  userId: string,
+  resourceId: string,
+  isAdmin = false,
+  ttlSeconds = 3600,
+): string {
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: userId,
+      rid: resourceId,
+      adm: isAdmin ? 1 : 0,
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+      typ: "media",
+    }),
+  );
+  const sig = base64UrlEncode(
+    crypto.createHmac("sha256", getJwtSecret()).update(`media.${payload}`).digest(),
+  );
+  return `${payload}.${sig}`;
+}
+
+export function verifyMediaAccessToken(
+  token: string,
+  expectedResourceId: string,
+): { valid: true; userId: string; isAdmin: boolean } | { valid: false } {
+  if (!token || typeof token !== "string") return { valid: false };
+  const parts = token.split(".");
+  if (parts.length !== 2) return { valid: false };
+  const [payloadSeg, sigSeg] = parts;
+  if (!payloadSeg || !sigSeg) return { valid: false };
+
+  try {
+    const expectedSig = crypto
+      .createHmac("sha256", getJwtSecret())
+      .update(`media.${payloadSeg}`)
+      .digest();
+    const actualSig = base64UrlDecode(sigSeg);
+    if (
+      expectedSig.length !== actualSig.length ||
+      !crypto.timingSafeEqual(expectedSig, actualSig)
+    ) {
+      return { valid: false };
+    }
+    const data = JSON.parse(base64UrlDecode(payloadSeg).toString("utf-8")) as {
+      sub?: string;
+      rid?: string;
+      adm?: number;
+      exp?: number;
+      typ?: string;
+    };
+    if (
+      data.typ !== "media" ||
+      !data.sub ||
+      data.rid !== expectedResourceId ||
+      !data.exp ||
+      data.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return { valid: false };
+    }
+    return { valid: true, userId: data.sub, isAdmin: data.adm === 1 };
+  } catch {
+    return { valid: false };
+  }
+}
+
+export interface SignedUploadSessionPayload {
+  uploadId: string;
+  userId: string;
+  fileName: string;
+  resourceType: "meeting" | "lecture";
+  title: string;
+  courseCode: string;
+  language: string;
+  appLanguage: "en" | "ar";
+  idempotencyKey: string;
+  expectedSize: number;
+  storageProvider: "vercel-blob" | "postgres-bytea" | "local-fs" | "ephemeral-tmp";
+  createdAt: number;
+  exp: number;
+}
+
+export function signUploadSessionToken(
+  payload: Omit<SignedUploadSessionPayload, "exp">,
+  ttlSeconds = 7200,
+): string {
+  const encoded = base64UrlEncode(
+    JSON.stringify({
+      ...payload,
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    }),
+  );
+  const sig = base64UrlEncode(
+    crypto.createHmac("sha256", getJwtSecret()).update(`upl.${encoded}`).digest(),
+  );
+  return `${encoded}.${sig}`;
+}
+
+export function verifyUploadSessionToken(token: string): SignedUploadSessionPayload | null {
+  if (!token || typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadSeg, sigSeg] = parts;
+  if (!payloadSeg || !sigSeg) return null;
+
+  try {
+    const expectedSig = crypto
+      .createHmac("sha256", getJwtSecret())
+      .update(`upl.${payloadSeg}`)
+      .digest();
+    const actualSig = base64UrlDecode(sigSeg);
+    if (
+      expectedSig.length !== actualSig.length ||
+      !crypto.timingSafeEqual(expectedSig, actualSig)
+    ) {
+      return null;
+    }
+    const parsed = JSON.parse(
+      base64UrlDecode(payloadSeg).toString("utf-8"),
+    ) as SignedUploadSessionPayload;
+    if (!parsed?.uploadId || !parsed.userId || !parsed.exp) return null;
+    if (parsed.exp <= Math.floor(Date.now() / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}

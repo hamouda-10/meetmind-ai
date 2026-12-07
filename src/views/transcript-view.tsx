@@ -120,6 +120,11 @@ export default function TranscriptView() {
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [audioAvailable, setAudioAvailable] = useState(true);
+  const [audioLoadState, setAudioLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [audioErrorReason, setAudioErrorReason] = useState<string | null>(null);
+  const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string>("");
+  const [resolvedDownloadUrl, setResolvedDownloadUrl] = useState<string>("");
+  const audioRetryAttemptedRef = useRef<string>("");
 
   // AI Generation States
   const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
@@ -278,15 +283,50 @@ export default function TranscriptView() {
     });
   };
 
-  // Audio source URL
-  const audioSrc = currentSelection ? `/api/v1/recordings/audio/${currentSelection.id}` : "";
+  // Authenticated Audio & Download URLs (prefer scoped signed URL returned by API so <audio> & <a> never fail with 401)
+  const selectionId = currentSelection?.id || "";
+  const selectionFallbackAudioUrl = currentSelection
+    ? currentSelection.item.audioUrl || `/api/v1/recordings/audio/${currentSelection.id}`
+    : "";
+  const selectionFallbackDownloadUrl = currentSelection
+    ? currentSelection.item.downloadUrl || `/api/v1/recordings/download/${currentSelection.id}`
+    : "";
+  const audioSrc = resolvedAudioUrl || selectionFallbackAudioUrl;
+  const downloadHref = resolvedDownloadUrl || selectionFallbackDownloadUrl;
+
+  const refreshAudioAccess = async (recId: string) => {
+    setAudioLoadState("loading");
+    setAudioErrorReason(null);
+    try {
+      const access = await api.getRecordingAudioAccess(recId);
+      if (access.available && access.audioUrl) {
+        setResolvedAudioUrl(access.audioUrl);
+        if (access.downloadUrl) setResolvedDownloadUrl(access.downloadUrl);
+        setAudioAvailable(true);
+        return true;
+      }
+      setAudioAvailable(false);
+      setAudioLoadState("error");
+      setAudioErrorReason(access.error || null);
+      return false;
+    } catch {
+      setAudioAvailable(false);
+      setAudioLoadState("error");
+      return false;
+    }
+  };
 
   // Reset ALL per-recording local UI state cleanly whenever selected recording changes
   useEffect(() => {
     setIsPlaying(false);
     setCurrentTime(0);
-    setAudioDuration(0);
+    setAudioDuration(currentSelection?.item.durationSeconds || 0);
     setAudioAvailable(true);
+    setAudioLoadState(selectionId ? "loading" : "ready");
+    setAudioErrorReason(null);
+    setResolvedAudioUrl(selectionFallbackAudioUrl);
+    setResolvedDownloadUrl(selectionFallbackDownloadUrl);
+    audioRetryAttemptedRef.current = "";
     setUserAnswers({});
     setQuizSubmitted(false);
     setSearchQuery("");
@@ -307,14 +347,14 @@ export default function TranscriptView() {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
-      audioRef.current.load();
     }
-  }, [currentSelection?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectionId]);
 
-  // Audio element listeners
+  // Audio element listeners (keyed strictly by selectionId & audioSrc — NEVER torn down on 4Hz timeupdate!)
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !selectionId || !audioSrc) return;
 
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
     const handleLoadedMetadata = () => {
@@ -329,27 +369,49 @@ export default function TranscriptView() {
       } else {
         setAudioDuration(60);
       }
+      audio.playbackRate = playbackSpeed;
+      audio.volume = isMuted ? 0 : volume;
       setAudioAvailable(true);
+      setAudioLoadState("ready");
+      setAudioErrorReason(null);
+    };
+    const handleCanPlay = () => {
+      setAudioAvailable(true);
+      setAudioLoadState("ready");
     };
     const handleEnded = () => setIsPlaying(false);
     const handleError = () => {
-      // Audio file might not exist yet for this item
-      setAudioAvailable(false);
       setIsPlaying(false);
+      // Automatically attempt ONE authenticated signed-URL refresh before marking unavailable
+      if (audioRetryAttemptedRef.current !== selectionId) {
+        audioRetryAttemptedRef.current = selectionId;
+        void refreshAudioAccess(selectionId);
+        return;
+      }
+      setAudioAvailable(false);
+      setAudioLoadState("error");
     };
 
     audio.addEventListener("timeupdate", handleTimeUpdate);
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+    audio.addEventListener("canplay", handleCanPlay);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("error", handleError);
+
+    // If audio already loaded metadata before effect ran, reflect immediately
+    if (audio.readyState >= 1) {
+      handleLoadedMetadata();
+    }
 
     return () => {
       audio.removeEventListener("timeupdate", handleTimeUpdate);
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      audio.removeEventListener("canplay", handleCanPlay);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("error", handleError);
     };
-  }, [currentSelection]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectionId, audioSrc]);
 
   // Handle Play/Pause
   const togglePlay = () => {
@@ -1037,15 +1099,9 @@ export default function TranscriptView() {
 
   return (
     <div className="space-y-6" dir={isRtl ? "rtl" : "ltr"}>
-      {/* Hidden native HTML audio element (keyed by recording ID so audio always reloads cleanly) */}
+      {/* Hidden native HTML audio element (keyed by signed audioSrc so audio always reloads cleanly) */}
       {audioSrc && (
-        <audio
-          key={currentSelection?.id || "none"}
-          ref={audioRef}
-          src={audioSrc}
-          preload="metadata"
-          className="hidden"
-        />
+        <audio key={audioSrc} ref={audioRef} src={audioSrc} preload="metadata" className="hidden" />
       )}
 
       <PageHeader
@@ -1239,18 +1295,38 @@ export default function TranscriptView() {
                     {currentSelection.rawTitle}
                   </div>
                   <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2 mt-0.5">
-                    {audioAvailable ? (
-                      <span className="text-emerald-500 font-medium inline-flex items-center gap-1.5 text-[11px]">
+                    {audioLoadState === "loading" ? (
+                      <span className="text-primary font-medium inline-flex items-center gap-1.5 text-[11px]">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        {isArabic ? "جاري تحميل الملف الصوتي..." : "Loading audio file..."}
+                      </span>
+                    ) : audioAvailable ? (
+                      <span className="text-emerald-600 font-medium inline-flex items-center gap-1.5 text-[11px]">
                         <span className="h-2 w-2 rounded-full bg-emerald-500" />
                         {isArabic
                           ? "الملف الصوتي جاهز للبث والمزامنة"
                           : "Audio ready for playback & sync"}
                       </span>
                     ) : (
-                      <span className="text-amber-500 font-medium text-[11px]">
-                        {isArabic
-                          ? "الملف الصوتي غير متاح (تفريغ نصي فقط)"
-                          : "Audio unavailable (transcript only)"}
+                      <span className="text-amber-600 font-medium inline-flex items-center gap-1.5 text-[11px]">
+                        <span>
+                          {audioErrorReason ||
+                            (isArabic
+                              ? "الملف الصوتي غير متاح (تفريغ نصي فقط)"
+                              : "Audio unavailable (transcript only)")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectionId) {
+                              audioRetryAttemptedRef.current = selectionId;
+                              void refreshAudioAccess(selectionId);
+                            }
+                          }}
+                          className="underline text-primary hover:opacity-80 cursor-pointer"
+                        >
+                          {isArabic ? "إعادة الفحص" : "Reload"}
+                        </button>
                       </span>
                     )}
                     <span>•</span>
@@ -1266,7 +1342,7 @@ export default function TranscriptView() {
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {/* Download Audio */}
                   <a
-                    href={`/api/v1/recordings/download/${currentSelection.id}`}
+                    href={downloadHref}
                     download={
                       currentSelection.item.recordingFileName || `${currentSelection.rawTitle}.m4a`
                     }

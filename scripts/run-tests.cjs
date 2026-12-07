@@ -94,6 +94,7 @@ async function main() {
           "tests/chat-engine.test.mjs",
           "tests/n8n-assemblyai-integration.test.mjs",
           "tests/quiz-and-cleanup.test.mjs",
+          "tests/upload-and-playback.test.mjs",
         ];
 
   console.log(`Running tests against ${testUrl}: ${testFiles.join(", ")}`);

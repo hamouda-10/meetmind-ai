@@ -11,9 +11,9 @@ function readRel(relPath) {
 }
 
 describe("MeetMind AI — 3-Mode Color Theme System Verification", () => {
-  test("defines Black & Gold (default), Pure White, and Sky Blue with exact user-facing labels", () => {
+  test("defines Sky Blue (White & Darker Cyan default), Pure White, and Black & Gold with exact user-facing labels", () => {
     const src = readRel("src/lib/theme.ts");
-    assert.match(src, /export const DEFAULT_THEME:\s*ThemeId\s*=\s*"black-gold"/);
+    assert.match(src, /export const DEFAULT_THEME:\s*ThemeId\s*=\s*"sky-blue"/);
     assert.match(src, /id:\s*"black-gold"/);
     assert.match(src, /id:\s*"pure-white"/);
     assert.match(src, /id:\s*"sky-blue"/);
@@ -68,19 +68,18 @@ describe("MeetMind AI — 3-Mode Color Theme System Verification", () => {
     assert.match(css, /--text-muted:\s*#6b7280/i);
     assert.match(css, /--border:\s*#e5e7eb/i);
 
-    // Theme 3 — Light Sky Blue exact palette
+    // Theme 3 — Default White & Darker Sky Cyan exact palette
     assert.match(css, /html\[data-theme="sky-blue"\]/);
-    assert.match(css, /--bg-primary:\s*#f4faff/i);
-    assert.match(css, /--bg-secondary:\s*#eaf6ff/i);
-    assert.match(css, /--surface-elevated:\s*#f8fcff/i);
-    assert.match(css, /--primary:\s*#0284c7/i);
-    assert.match(css, /--primary-hover:\s*#0369a1/i);
-    assert.match(css, /#38bdf8/i);
-    assert.match(css, /--accent:\s*#06b6d4/i);
-    assert.match(css, /--text-primary:\s*#0f172a/i);
-    assert.match(css, /--text-secondary:\s*#334155/i);
-    assert.match(css, /--text-muted:\s*#64748b/i);
-    assert.match(css, /--border:\s*#bae6fd/i);
+    assert.match(css, /--bg-primary:\s*#ffffff/i);
+    assert.match(css, /--bg-secondary:\s*#f5fafc/i);
+    assert.match(css, /--surface-elevated:\s*#e5f6fa/i);
+    assert.match(css, /--selected:\s*#d7f1f7/i);
+    assert.match(css, /--primary:\s*#079fbe/i);
+    assert.match(css, /--primary-hover:\s*#078aa8/i);
+    assert.match(css, /--text-primary:\s*#17212b/i);
+    assert.match(css, /--text-secondary:\s*#667783/i);
+    assert.match(css, /--text-muted:\s*#8a9aa5/i);
+    assert.match(css, /--border:\s*#dcebf0/i);
   });
 
   test("serves synchronous zero-FOUC 3-mode theme init script in SSR HTML", async () => {

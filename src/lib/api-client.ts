@@ -76,6 +76,7 @@ export interface Meeting {
   recordingPath?: string;
   recordingFileName?: string;
   audioUrl?: string;
+  downloadUrl?: string;
   summary?: string;
   executiveSummary?: string;
   detailedSummary?: string;
@@ -118,6 +119,7 @@ export interface Lecture {
   recordingPath?: string;
   recordingFileName?: string;
   audioUrl?: string;
+  downloadUrl?: string;
   summary?: string;
   executiveSummary?: string;
   detailedSummary?: string;
@@ -1223,6 +1225,11 @@ class ApiClient {
     idempotencyKey?: string,
   ): Promise<{
     uploadId?: string;
+    sessionToken?: string;
+    storageProvider?: string;
+    durableStorage?: boolean;
+    recommendedConcurrency?: number;
+    expiresAt?: string;
     deduplicated?: boolean;
     jobId?: string;
     resourceId?: string;
@@ -1246,17 +1253,19 @@ class ApiClient {
     index: number,
     chunk: Blob,
     onChunkProgress?: (loadedBytes: number) => void,
+    sessionToken?: string,
   ): Promise<{ uploadId: string; receivedBytes: number; expectedSize: number }> {
     const endpoint = `/api/v1/recordings/upload/chunk?uploadId=${encodeURIComponent(uploadId)}&index=${index}`;
+    const extraHeaders: Record<string, string> = { "Content-Type": "application/octet-stream" };
+    if (sessionToken) {
+      extraHeaders["X-Upload-Session-Token"] = sessionToken;
+    }
     if (typeof XMLHttpRequest !== "undefined" && onChunkProgress) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", resolveApiEndpoint(endpoint), true);
         xhr.withCredentials = true;
-        const headers = this.buildHeaders(
-          { "Content-Type": "application/octet-stream" },
-          { isFormData: true },
-        );
+        const headers = this.buildHeaders(extraHeaders, { isFormData: true });
         for (const [k, v] of Object.entries(headers)) {
           xhr.setRequestHeader(k, v);
         }
@@ -1285,7 +1294,7 @@ class ApiClient {
 
     return this.request(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
+      headers: extraHeaders,
       body: chunk,
       timeoutMs: 120000,
     });
@@ -1295,18 +1304,44 @@ class ApiClient {
     return this.request<PipelinePerformanceReport>("/api/v1/system/performance", { retries: 0 });
   }
 
-  async completeChunkedUpload(uploadId: string): Promise<{
+  async completeChunkedUpload(
+    uploadId: string,
+    sessionToken?: string,
+  ): Promise<{
     message: string;
     jobId: string;
     resourceId: string;
     resourceType: string;
     durationSeconds?: number;
     repaired?: boolean;
+    deduplicated?: boolean;
   }> {
+    const extraHeaders: Record<string, string> = {};
+    if (sessionToken) {
+      extraHeaders["X-Upload-Session-Token"] = sessionToken;
+    }
     return this.request("/api/v1/recordings/upload/complete", {
       method: "POST",
-      body: JSON.stringify({ uploadId }),
+      headers: extraHeaders,
+      body: JSON.stringify({ uploadId, ...(sessionToken ? { sessionToken } : {}) }),
       timeoutMs: 180000,
+    });
+  }
+
+  async getRecordingAudioAccess(id: string): Promise<{
+    available: boolean;
+    resourceId: string;
+    audioUrl?: string;
+    downloadUrl?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+    fileName?: string;
+    storageProvider?: string;
+    error?: string;
+  }> {
+    return this.request(`/api/v1/recordings/${encodeURIComponent(id)}/audio-access`, {
+      retries: 1,
+      timeoutMs: 15000,
     });
   }
 

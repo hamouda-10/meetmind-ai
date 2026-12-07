@@ -60,10 +60,9 @@
 }
 
 /* ==========================================================================
-   THEME 1 — BLACK & GOLD (Default Theme — Preserved 100% Unchanged)
+   THEME 1 — BLACK & GOLD (Optional Dark Theme)
    Matte Black (#070709) | Surfaces (#0D0D12 / #14141A) | Gold (#D4AF37)
    ========================================================================== */
-:root,
 .dark,
 html[data-theme="black-gold"] {
   color-scheme: dark;
@@ -577,29 +576,32 @@ html[data-theme="pure-white"] [class*="shadow-black"] {
    Text #0F172A / #334155 / #64748B | Border #BAE6FD
    ========================================================================== */
 html.theme-sky-blue,
+:root,
+html.theme-sky-blue,
 html[data-theme="sky-blue"] {
   color-scheme: light;
   --radius: 0.75rem;
 
-  /* Centralized Design Token System */
-  --bg-primary: #f4faff;
-  --bg-secondary: #eaf6ff;
+  /* Centralized White & Darker Sky Cyan Design Token System (Default Theme) */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5fafc;
   --surface: #ffffff;
-  --surface-elevated: #f8fcff;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --border: #bae6fd;
-  --primary: #0284c7;
-  --primary-hover: #0369a1;
-  --secondary: #eaf6ff;
-  --accent: #06b6d4;
-  --success: #16a34a;
-  --warning: #d97706;
+  --surface-elevated: #e5f6fa;
+  --selected: #d7f1f7;
+  --text-primary: #17212b;
+  --text-secondary: #667783;
+  --text-muted: #8a9aa5;
+  --border: #dcebf0;
+  --primary: #079fbe;
+  --primary-hover: #078aa8;
+  --secondary: #f5fafc;
+  --accent: #e5f6fa;
+  --success: #0f9d76;
+  --warning: #b45309;
   --error: #dc2626;
-  --info: #0284c7;
-  --shadow: 0 8px 26px -12px rgba(0, 184, 217, 0.2), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --glow: 0 6px 22px -6px rgba(0, 184, 217, 0.36);
+  --info: #079fbe;
+  --shadow: 0 6px 20px -12px rgba(23, 33, 43, 0.12), 0 1px 2px rgba(23, 33, 43, 0.05);
+  --glow: 0 4px 16px -6px rgba(7, 159, 190, 0.25);
 
   /* Semantic Aliases */
   --color-background: var(--bg-primary);
@@ -613,22 +615,22 @@ html[data-theme="sky-blue"] {
   --color-border: var(--border);
   --color-shadow: var(--shadow);
   --color-glow: var(--glow);
-  --color-glare: rgba(34, 211, 238, 0.26);
-  --color-hover-glow: rgba(0, 184, 217, 0.28);
+  --color-glare: rgba(7, 159, 190, 0.12);
+  --color-hover-glow: rgba(7, 138, 168, 0.18);
 
-  /* Dominant White + Cyan + Gold + Woodland Hierarchy */
-  --cyan-vivid: #00b8d9;
-  --cyan-bright: #22d3ee;
-  --cyan-deep: #06b6d4;
-  --accent-gold: #d4af37;
-  --woodland-brown: #9f7560;
-  --woodland-gray: #9e9e9e;
-  --woodland-olive: #525034;
-  --woodland-lime: #aad31e;
-  --woodland-rose: #d4af9f;
+  /* Pure White + Darker Sky Cyan Palette (Zero Gold, Purple, or Pink) */
+  --cyan-vivid: #079fbe;
+  --cyan-bright: #078aa8;
+  --cyan-deep: #067a96;
+  --accent-gold: #079fbe;
+  --woodland-brown: #667783;
+  --woodland-gray: #8a9aa5;
+  --woodland-olive: #17212b;
+  --woodland-lime: #079fbe;
+  --woodland-rose: #d7f1f7;
 
   /* Component & Tailwind Token Bindings */
-  --background: var(--bg-primary);
+  --background: var(--bg-secondary);
   --foreground: var(--text-primary);
   --card: var(--surface);
   --card-foreground: var(--text-primary);
@@ -638,40 +640,38 @@ html[data-theme="sky-blue"] {
   --secondary-foreground: var(--text-primary);
   --muted: var(--bg-secondary);
   --muted-foreground: var(--text-muted);
-  --accent-foreground: #ffffff;
+  --accent-foreground: var(--text-primary);
   --destructive: var(--error);
   --destructive-foreground: #ffffff;
-  --input: #a5f3fc;
-  --ring: #00b8d9;
-  --brand: #00b8d9;
+  --input: #dcebf0;
+  --ring: #079fbe;
+  --brand: #079fbe;
   --brand-foreground: #ffffff;
-  --accent-cyan: #00b8d9;
-  --accent-violet: #38bdf8;
-  --accent-pink: #06b6d4;
-  --chart-1: #00b8d9;
-  --chart-2: #22d3ee;
-  --chart-3: #d4af37;
-  --chart-4: #9f7560;
-  --chart-5: #aad31e;
+  --accent-cyan: #079fbe;
+  --accent-violet: #078aa8;
+  --accent-pink: #067a96;
+  --chart-1: #079fbe;
+  --chart-2: #078aa8;
+  --chart-3: #38b6d1;
+  --chart-4: #667783;
+  --chart-5: #8a9aa5;
   --sidebar: #ffffff;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #00b8d9;
+  --sidebar-foreground: #17212b;
+  --sidebar-primary: #079fbe;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ecfeff;
-  --sidebar-accent-foreground: #0097b2;
-  --sidebar-border: #bae6fd;
-  --sidebar-ring: #00b8d9;
-  --glass: rgba(255, 255, 255, 0.92);
-  --glass-border: #a5f3fc;
-  --gradient-primary: linear-gradient(135deg, #00b8d9 0%, #06b6d4 52%, #22d3ee 100%);
-  --gradient-mesh:
-    radial-gradient(at 35% 0%, rgba(0, 184, 217, 0.18) 0px, transparent 58%),
-    radial-gradient(at 88% 12%, rgba(212, 175, 55, 0.08) 0px, transparent 42%);
+  --sidebar-accent: #e5f6fa;
+  --sidebar-accent-foreground: #078aa8;
+  --sidebar-border: #dcebf0;
+  --sidebar-ring: #079fbe;
+  --glass: rgba(255, 255, 255, 0.96);
+  --glass-border: #dcebf0;
+  --gradient-primary: #079fbe;
+  --gradient-mesh: none;
   --shadow-glow: var(--glow);
   --shadow-elegant: var(--shadow);
 }
 
-/* Sky Blue Light Surfaces (#FFFFFF / #F8FCFF / #EAF6FF) */
+/* White & Darker Sky Cyan Light Surfaces (#FFFFFF / #F5FAFC / #E5F6FA / #D7F1F7) */
 html[data-theme="sky-blue"] .bg-zinc-950,
 html[data-theme="sky-blue"] [class*="bg-zinc-950/"],
 html[data-theme="sky-blue"] [class*="from-zinc-950"],
@@ -682,17 +682,17 @@ html[data-theme="sky-blue"] [class*="from-[#1"],
 html[data-theme="sky-blue"] [class*="bg-slate-950"],
 html[data-theme="sky-blue"] [class*="bg-neutral-950"] {
   background-color: #ffffff !important;
-  background-image: linear-gradient(180deg, #ffffff 0%, #f8fcff 100%) !important;
-  color: #0f172a !important;
+  background-image: none !important;
+  color: #17212b !important;
 }
 
 html[data-theme="sky-blue"] .bg-zinc-900,
 html[data-theme="sky-blue"] [class*="bg-zinc-900/"],
 html[data-theme="sky-blue"] .bg-zinc-800,
 html[data-theme="sky-blue"] [class*="bg-zinc-800/"] {
-  background-color: #eaf6ff !important;
+  background-color: #f5fafc !important;
   background-image: none !important;
-  color: #0f172a !important;
+  color: #17212b !important;
 }
 
 html[data-theme="sky-blue"] .hover\:bg-zinc-900:hover,
@@ -701,44 +701,43 @@ html[data-theme="sky-blue"] [class*="hover:bg-zinc-800"]:hover,
 html[data-theme="sky-blue"] [class*="hover:bg-zinc-900"]:hover,
 html[data-theme="sky-blue"] [class*="hover:bg-[#D4AF37]"]:hover,
 html[data-theme="sky-blue"] [class*="hover:bg-amber-"]:hover {
-  background-color: #e0f2fe !important;
-  color: #0369a1 !important;
+  background-color: #d7f1f7 !important;
+  color: #078aa8 !important;
 }
 
-/* Sky Blue Accents & Tinted Surfaces (Replacing ALL Gold/Amber with Fresh Sky Blue #0284C7 / #38BDF8) */
+/* White & Darker Sky Cyan Tinted Surfaces (Replacing ALL Gold/Amber/Purple/Pink with Clean Light Cyan #E5F6FA) */
 html[data-theme="sky-blue"] [class*="bg-amber-"],
 html[data-theme="sky-blue"] [class*="bg-yellow-"],
+html[data-theme="sky-blue"] [class*="bg-purple-"],
+html[data-theme="sky-blue"] [class*="bg-violet-"],
+html[data-theme="sky-blue"] [class*="bg-pink-"],
 html[data-theme="sky-blue"] [class*="bg-[#D4AF37]"],
 html[data-theme="sky-blue"] [class*="bg-[#F5D77F]"],
 html[data-theme="sky-blue"] [class*="bg-[#FFF"],
 html[data-theme="sky-blue"] [class*="bg-[#FFE"],
 html[data-theme="sky-blue"] [class*="from-amber-"],
 html[data-theme="sky-blue"] [class*="bg-[radial-gradient"] {
-  background-color: #eaf6ff !important;
-  background-image: linear-gradient(
-    135deg,
-    rgba(2, 132, 199, 0.08) 0%,
-    rgba(56, 189, 248, 0.12) 100%
-  ) !important;
+  background-color: #e5f6fa !important;
+  background-image: none !important;
 }
 
 html[data-theme="sky-blue"] [class*="bg-emerald-"],
 html[data-theme="sky-blue"] [class*="bg-green-"],
 html[data-theme="sky-blue"] [class*="bg-success/"] {
-  background-color: rgba(22, 163, 74, 0.1) !important;
+  background-color: #e5f6fa !important;
   background-image: none !important;
 }
 
 html[data-theme="sky-blue"] [class*="bg-red-"],
 html[data-theme="sky-blue"] [class*="bg-rose-"],
 html[data-theme="sky-blue"] [class*="bg-destructive/"] {
-  background-color: rgba(220, 38, 38, 0.1) !important;
+  background-color: rgba(220, 38, 38, 0.08) !important;
   background-image: none !important;
 }
 
 html[data-theme="sky-blue"] span.rounded-full:not([data-theme-swatch="true"])[class*="bg-emerald-"],
 html[data-theme="sky-blue"] span.rounded-full:not([data-theme-swatch="true"])[class*="bg-green-"] {
-  background-color: #16a34a !important;
+  background-color: #079fbe !important;
   box-shadow: none !important;
 }
 
@@ -755,39 +754,42 @@ html[data-theme="sky-blue"]
   span.rounded-full:not([data-theme-swatch="true"])[class*="bg-[#F5D77F]"],
 html[data-theme="sky-blue"] span.rounded-full:not([data-theme-swatch="true"])[class*="bg-[#FFE"],
 html[data-theme="sky-blue"] span.rounded-full:not([data-theme-swatch="true"])[class*="bg-[#FDE"] {
-  background-color: #0284c7 !important;
-  box-shadow: 0 0 6px rgba(2, 132, 199, 0.45) !important;
+  background-color: #079fbe !important;
+  box-shadow: none !important;
 }
 
-/* Sky Blue Typography & Icons (#0F172A / #334155 / #64748B / #0284C7 / #06B6D4) */
+/* White & Darker Sky Cyan Typography & Icons (#17212B / #667783 / #8A9AA5 / #079FBE / #078AA8) */
 html[data-theme="sky-blue"] .text-white,
 html[data-theme="sky-blue"] .text-zinc-100,
 html[data-theme="sky-blue"] .text-zinc-200 {
-  color: #0f172a !important;
+  color: #17212b !important;
 }
 
 html[data-theme="sky-blue"] .text-zinc-300,
 html[data-theme="sky-blue"] .text-zinc-400 {
-  color: #334155 !important;
+  color: #667783 !important;
 }
 
 html[data-theme="sky-blue"] .text-zinc-500 {
-  color: #64748b !important;
+  color: #8a9aa5 !important;
 }
 
 html[data-theme="sky-blue"] [class*="text-amber-"],
 html[data-theme="sky-blue"] [class*="text-yellow-"],
+html[data-theme="sky-blue"] [class*="text-purple-"],
+html[data-theme="sky-blue"] [class*="text-violet-"],
+html[data-theme="sky-blue"] [class*="text-pink-"],
 html[data-theme="sky-blue"] [class*="text-[#D4AF37]"],
 html[data-theme="sky-blue"] [class*="text-[#F5D77F]"],
 html[data-theme="sky-blue"] [class*="text-[#FFF"],
 html[data-theme="sky-blue"] [class*="text-[#FFE"] {
-  color: #0284c7 !important;
+  color: #079fbe !important;
 }
 
 html[data-theme="sky-blue"] [class*="text-emerald-"],
 html[data-theme="sky-blue"] [class*="text-green-"],
 html[data-theme="sky-blue"] .text-success {
-  color: #16a34a !important;
+  color: #078aa8 !important;
 }
 
 html[data-theme="sky-blue"] [class*="text-red-"],
@@ -796,53 +798,57 @@ html[data-theme="sky-blue"] [class*="text-rose-"] {
 }
 
 html[data-theme="sky-blue"] .text-warning {
-  color: #d97706 !important;
+  color: #078aa8 !important;
 }
 
 html[data-theme="sky-blue"] .bg-clip-text.text-transparent,
 html[data-theme="sky-blue"] .text-gradient {
-  background-image: linear-gradient(135deg, #00b8d9 0%, #06b6d4 55%, #22d3ee 100%) !important;
-  background-clip: text !important;
-  -webkit-background-clip: text !important;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
+  background-image: none !important;
+  background-clip: border-box !important;
+  -webkit-background-clip: border-box !important;
+  color: #079fbe !important;
+  -webkit-text-fill-color: #079fbe !important;
 }
 
-/* Sky Blue Borders (#BAE6FD + Cyan Accent) */
+/* White & Darker Sky Cyan Borders (#DCEBF0) */
 html[data-theme="sky-blue"] .border-zinc-800,
 html[data-theme="sky-blue"] [class*="border-zinc-800/"],
 html[data-theme="sky-blue"] .border-zinc-700,
 html[data-theme="sky-blue"] [class*="border-amber-"],
 html[data-theme="sky-blue"] [class*="border-yellow-"],
+html[data-theme="sky-blue"] [class*="border-purple-"],
+html[data-theme="sky-blue"] [class*="border-violet-"],
+html[data-theme="sky-blue"] [class*="border-pink-"],
 html[data-theme="sky-blue"] [class*="border-[#D4AF37]"],
 html[data-theme="sky-blue"] [class*="border-[#F5D77F]"],
 html[data-theme="sky-blue"] [class*="border-[#FFF"],
 html[data-theme="sky-blue"] [class*="border-[#FFE"],
 html[data-theme="sky-blue"] [class*="border-[#B8860B]"] {
-  border-color: #bae6fd !important;
+  border-color: #dcebf0 !important;
 }
 
 html[data-theme="sky-blue"] [class*="border-emerald-"],
 html[data-theme="sky-blue"] [class*="border-green-"] {
-  border-color: rgba(22, 163, 74, 0.35) !important;
+  border-color: #dcebf0 !important;
 }
 
 html[data-theme="sky-blue"] [class*="border-red-"],
 html[data-theme="sky-blue"] [class*="border-rose-"] {
-  border-color: rgba(220, 38, 38, 0.35) !important;
+  border-color: rgba(220, 38, 38, 0.3) !important;
 }
 
-/* Sky Blue Primary Actions (Dominant Cyan #00B8D9 -> #06B6D4 -> #22D3EE with Crisp Guaranteed #FFFFFF Text & Icons) */
+/* White & Darker Sky Cyan Primary Actions (Clean Solid #079FBE -> Hover #078AA8 with Crisp #FFFFFF Text & Icons) */
 html[data-theme="sky-blue"] .bg-primary,
 html[data-theme="sky-blue"] .gradient-primary,
 html[data-theme="sky-blue"] .auth-btn-primary,
 html[data-theme="sky-blue"] .btn-gold-animated-border-inner,
 html[data-theme="sky-blue"] .upload-btn-gold-glow-inner,
 html[data-theme="sky-blue"] .ai-fab-gold-animated-border-inner {
-  background: linear-gradient(135deg, #00b8d9 0%, #06b6d4 52%, #22d3ee 100%) !important;
-  background-color: #00b8d9 !important;
+  background: #079fbe !important;
+  background-color: #079fbe !important;
+  background-image: none !important;
   color: #ffffff !important;
-  border-color: #00b8d9 !important;
+  border-color: #079fbe !important;
 }
 
 html[data-theme="sky-blue"] .bg-primary *,
@@ -865,15 +871,18 @@ html[data-theme="sky-blue"] .ai-fab-gold-animated-border-inner svg {
 }
 
 html[data-theme="sky-blue"] .bg-primary:hover,
+html[data-theme="sky-blue"] .gradient-primary:hover,
 html[data-theme="sky-blue"] .btn-gold-animated-border-inner:hover,
 html[data-theme="sky-blue"] .upload-btn-gold-glow-inner:hover,
 html[data-theme="sky-blue"] .auth-btn-primary:hover {
-  background: linear-gradient(135deg, #0284c7 0%, #00b8d9 100%) !important;
-  background-color: #0284c7 !important;
+  background: #078aa8 !important;
+  background-color: #078aa8 !important;
+  background-image: none !important;
   color: #ffffff !important;
+  border-color: #078aa8 !important;
 }
 
-/* Sky Blue Animated Frames, Logo Container, Rings & Glow (Dominant Cyan + Subtle Gold Premium Highlight) */
+/* White & Darker Sky Cyan Clean Frames, Rings & Borders (Zero Gold, Zero Unnecessary Gradients) */
 html[data-theme="sky-blue"] .ai-fab-gold-animated-border::before,
 html[data-theme="sky-blue"] .btn-gold-animated-border::before,
 html[data-theme="sky-blue"] .search-gold-animated-border::before,
@@ -882,15 +891,8 @@ html[data-theme="sky-blue"] .gold-card-animated-border::before,
 html[data-theme="sky-blue"] .gold-btn-rotating-border::before,
 html[data-theme="sky-blue"] .upload-btn-gold-glow::before,
 html[data-theme="sky-blue"] .auth-hero-gold-frame::before {
-  background: conic-gradient(
-    from 0deg,
-    #cffafe 0deg,
-    #a5f3fc 165deg,
-    #00b8d9 240deg,
-    #22d3ee 300deg,
-    #d4af37 338deg,
-    #06b6d4 360deg
-  ) !important;
+  background: #dcebf0 !important;
+  background-image: none !important;
 }
 
 html[data-theme="sky-blue"] .ai-fab-gold-animated-border,
@@ -900,7 +902,7 @@ html[data-theme="sky-blue"] .gold-animated-border,
 html[data-theme="sky-blue"] .gold-btn-rotating-border,
 html[data-theme="sky-blue"] .upload-btn-gold-glow,
 html[data-theme="sky-blue"] .auth-hero-gold-frame {
-  box-shadow: 0 6px 20px -6px rgba(2, 132, 199, 0.28) !important;
+  box-shadow: 0 4px 14px -6px rgba(7, 159, 190, 0.22) !important;
   animation: none !important;
 }
 
@@ -910,59 +912,59 @@ html[data-theme="sky-blue"] .gold-btn-rotating-border-inner,
 html[data-theme="sky-blue"] .auth-hero-gold-frame-inner {
   background: #ffffff !important;
   background-color: #ffffff !important;
-  color: #0f172a !important;
+  color: #17212b !important;
 }
 
-/* Harmonize original Logo image container & orbital rings into Sky Blue without altering the asset file */
+/* Harmonize original Logo image container & orbital rings into Darker Sky Cyan without altering the asset file */
 html[data-theme="sky-blue"] .gold-animated-border img,
 html[data-theme="sky-blue"] .auth-hero-gold-frame img {
-  filter: hue-rotate(162deg) saturate(1.3) brightness(1.06) !important;
+  filter: hue-rotate(158deg) saturate(1.15) brightness(0.98) !important;
 }
 
 html[data-theme="sky-blue"] .logo-orbit-ring-1,
 html[data-theme="sky-blue"] .logo-orbit-ring-3 {
-  border-top-color: #0284c7 !important;
-  border-right-color: #38bdf8 !important;
-  border-bottom-color: rgba(2, 132, 199, 0.28) !important;
-  box-shadow: 0 0 8px rgba(2, 132, 199, 0.25) !important;
+  border-top-color: #079fbe !important;
+  border-right-color: #078aa8 !important;
+  border-bottom-color: rgba(7, 159, 190, 0.28) !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] .logo-orbit-ring-2,
 html[data-theme="sky-blue"] .logo-orbit-ring-4 {
-  border-top-color: #06b6d4 !important;
-  border-left-color: #38bdf8 !important;
-  border-bottom-color: rgba(6, 182, 212, 0.25) !important;
-  box-shadow: 0 0 8px rgba(6, 182, 212, 0.22) !important;
+  border-top-color: #078aa8 !important;
+  border-left-color: #079fbe !important;
+  border-bottom-color: rgba(7, 138, 168, 0.24) !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] .logo-orbit-ring-5 {
-  border-color: rgba(2, 132, 199, 0.28) !important;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.2) !important;
+  border-color: #dcebf0 !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] .logo-orbit-ring::after {
-  background: #0284c7 !important;
-  box-shadow: 0 0 6px 1.5px #38bdf8 !important;
+  background: #079fbe !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] .radar-frame-cw,
 html[data-theme="sky-blue"] .radar-frame-gyro-1,
 html[data-theme="sky-blue"] .hero-orbit-ring {
-  border-color: rgba(2, 132, 199, 0.36) !important;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.2) !important;
+  border-color: rgba(7, 159, 190, 0.35) !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] .radar-frame-ccw,
 html[data-theme="sky-blue"] .radar-frame-gyro-2 {
-  border-top-color: rgba(2, 132, 199, 0.72) !important;
-  border-bottom-color: rgba(6, 182, 212, 0.55) !important;
-  box-shadow: 0 0 10px rgba(2, 132, 199, 0.18) !important;
+  border-top-color: #079fbe !important;
+  border-bottom-color: #078aa8 !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="sky-blue"] svg circle[stroke="#D4AF37"],
 html[data-theme="sky-blue"] svg path[stroke="#D4AF37"] {
-  stroke: #0284c7 !important;
-  filter: drop-shadow(0 0 4px rgba(2, 132, 199, 0.35)) !important;
+  stroke: #079fbe !important;
+  filter: none !important;
 }
 
 html[data-theme="sky-blue"] svg circle[stroke*="212, 175, 55"] {

@@ -52,7 +52,7 @@ function NotFoundComponent() {
   );
 }
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var t=(raw==="pure-white"||raw==="light")?"pure-white":(raw==="sky-blue"||raw==="ai-neon")?"sky-blue":"black-gold";var r=document.documentElement;var isDark=t==="black-gold";r.classList.toggle("dark",isDark);r.classList.toggle("light",!isDark);r.classList.toggle("theme-black-gold",isDark);r.classList.toggle("theme-pure-white",t==="pure-white");r.classList.toggle("theme-sky-blue",t==="sky-blue");r.dataset.theme=t;var l=localStorage.getItem("meetmind-lang");if(l==="AR"){r.dir="rtl";r.lang="ar";}}catch(e){var r=document.documentElement;r.classList.add("dark","theme-black-gold");r.classList.remove("light","theme-pure-white","theme-sky-blue");r.dataset.theme="black-gold";}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("${THEME_STORAGE_KEY}");var t=(raw==="pure-white"||raw==="light")?"pure-white":(raw==="black-gold"||raw==="dark"||raw==="dark-gold")?"black-gold":"sky-blue";var r=document.documentElement;var isDark=t==="black-gold";r.classList.toggle("dark",isDark);r.classList.toggle("light",!isDark);r.classList.toggle("theme-black-gold",isDark);r.classList.toggle("theme-pure-white",t==="pure-white");r.classList.toggle("theme-sky-blue",t==="sky-blue");r.dataset.theme=t;var l=localStorage.getItem("meetmind-lang");if(l==="AR"){r.dir="rtl";r.lang="ar";}}catch(e){var r=document.documentElement;r.classList.add("light","theme-sky-blue");r.classList.remove("dark","theme-black-gold","theme-pure-white");r.dataset.theme="sky-blue";}})();`;
 
 function ErrorComponent({ error: rawError, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
@@ -126,7 +126,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "MeetMind AI records meetings and lectures, then generates summaries, action items, quizzes, flashcards, mind maps and reports — automatically.",
       },
       { name: "author", content: "MeetMind AI" },
-      { name: "theme-color", content: "#050505" },
+      { name: "theme-color", content: "#FFFFFF" },
       { property: "og:title", content: "MeetMind AI — Intelligent Meeting & Lecture Assistant" },
       {
         property: "og:description",

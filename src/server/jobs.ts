@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -52,6 +53,7 @@ import {
   GeminiPipelineError,
 } from "./gemini";
 import { getChunksDir, inspectMediaContainerSignature } from "./storage";
+import { materializeRecordingToLocalFile } from "./audio-storage";
 import { notifySync } from "./sync";
 import {
   checkAssemblyAiTranscriptOnce,
@@ -1464,8 +1466,9 @@ export async function processRecordingJob(
   inFlightJobIds.add(jobId);
 
   const jobStartedAt = Date.now();
-  const jobChunkDir = path.join(CHUNKS_BASE_DIR, `job_${jobId}`);
-  const normalizedAudioPath = path.join(CHUNKS_BASE_DIR, `norm_${jobId}.wav`);
+  const jobWorkBaseDir = path.join(os.tmpdir(), "meetmind-job-work");
+  const jobChunkDir = path.join(jobWorkBaseDir, `job_${jobId}`);
+  const normalizedAudioPath = path.join(jobWorkBaseDir, `norm_${jobId}.wav`);
   const jsonOutputPath = path.join(jobChunkDir, `transcript_${jobId}.json`);
   const existingJob = db.get("jobs").find((j) => j.id === jobId);
   const correlationId = existingJob?.correlationId || createCorrelationId("rec");
@@ -1482,8 +1485,26 @@ export async function processRecordingJob(
     startedAtIso: new Date(Date.now() - uploadDurMs).toISOString(),
   });
   let fileSizeBytes = existingJob?.fileSizeBytes || 0;
+  // Ensure audio file is locally materialized from durable object storage (Vercel Blob / Postgres / Local FS)
+  if (!filePath || !fs.existsSync(filePath)) {
+    const recMeta =
+      resourceType === "meeting"
+        ? db.get("meetings").find((m) => m.id === resourceId)
+        : db.get("lectures").find((l) => l.id === resourceId);
+    const materialized = await materializeRecordingToLocalFile({
+      resourceId,
+      recordingPath: filePath || recMeta?.recordingPath,
+      recordingFileName: originalFilename || recMeta?.recordingFileName,
+      audioStorageKey: existingJob?.audioStorageKey || recMeta?.audioStorageKey,
+      audioStorageProvider: existingJob?.audioStorageProvider || recMeta?.audioStorageProvider,
+      audioStorageUrl: existingJob?.audioStorageUrl || recMeta?.audioStorageUrl,
+    });
+    if (materialized) {
+      filePath = materialized;
+    }
+  }
   try {
-    if (fs.existsSync(filePath)) fileSizeBytes = fs.statSync(filePath).size;
+    if (filePath && fs.existsSync(filePath)) fileSizeBytes = fs.statSync(filePath).size;
   } catch {
     // ignore stat error
   }
@@ -3038,6 +3059,15 @@ export function cancelJob(jobId: string): JobRecord {
     throw new Error(`Job not found: ${jobId}`);
   }
   cancelledJobs.add(jobId);
+  try {
+    const jobWorkBaseDir = path.join(os.tmpdir(), "meetmind-job-work");
+    const scratchDir = path.join(jobWorkBaseDir, `job_${jobId}`);
+    const scratchNorm = path.join(jobWorkBaseDir, `norm_${jobId}.wav`);
+    if (fs.existsSync(scratchDir)) fs.rmSync(scratchDir, { recursive: true, force: true });
+    if (fs.existsSync(scratchNorm)) fs.unlinkSync(scratchNorm);
+  } catch {
+    /* ignore cleanup */
+  }
   updateJob(jobId, {
     status: "Cancelled",
     stage: "Cancelled",
@@ -3054,12 +3084,23 @@ export async function retryJob(jobId: string): Promise<JobRecord> {
     throw new Error(`Job not found: ${jobId}`);
   }
 
-  let filePath = job.filePath;
-  if (!filePath) {
-    if (job.resourceType === "meeting") {
-      filePath = db.get("meetings").find((m) => m.id === job.resourceId)?.recordingPath;
-    } else {
-      filePath = db.get("lectures").find((l) => l.id === job.resourceId)?.recordingPath;
+  const linkedRec =
+    job.resourceType === "meeting"
+      ? db.get("meetings").find((m) => m.id === job.resourceId)
+      : db.get("lectures").find((l) => l.id === job.resourceId);
+
+  let filePath = job.filePath || linkedRec?.recordingPath;
+  if (!filePath || !fs.existsSync(filePath)) {
+    const materialized = await materializeRecordingToLocalFile({
+      resourceId: job.resourceId,
+      recordingPath: filePath,
+      recordingFileName: job.originalFilename || job.fileName || linkedRec?.recordingFileName,
+      audioStorageKey: job.audioStorageKey || linkedRec?.audioStorageKey,
+      audioStorageProvider: job.audioStorageProvider || linkedRec?.audioStorageProvider,
+      audioStorageUrl: job.audioStorageUrl || linkedRec?.audioStorageUrl,
+    });
+    if (materialized) {
+      filePath = materialized;
     }
   }
 
@@ -3079,7 +3120,7 @@ export async function retryJob(jobId: string): Promise<JobRecord> {
   }
 
   if (!filePath || !fs.existsSync(filePath)) {
-    throw new Error("Original audio recording file is no longer available on disk for retry.");
+    throw new Error("Original audio recording file is no longer available in storage for retry.");
   }
 
   cancelledJobs.delete(jobId);
@@ -3150,8 +3191,50 @@ export async function advanceServerlessJobIfNeeded(
       ? db.get("meetings").find((m) => m.id === job.resourceId)
       : db.get("lectures").find((l) => l.id === job.resourceId);
 
-  // Case 1: Verified transcript segments already saved, but analysis stalled > 45s across instances
+  // Case 0: Job was created and audio persisted to durable storage, but serverless Lambda recycled
+  // before transcription started (stuck in Queued/Validating/Uploaded > 12s with no transcriptId).
+  // Automatically resume transcription on this instance — user never needs to press Retry!
   const updatedMs = Date.parse(job.updatedAt || job.createdAt || "") || 0;
+  if (
+    (job.status === "Queued" || job.status === "Uploaded" || job.status === "Validating") &&
+    !job.transcriptId &&
+    nowMs - updatedMs > 12_000
+  ) {
+    const storageKey = job.audioStorageKey || rec?.audioStorageKey;
+    const candidatePath = job.filePath || rec?.recordingPath;
+    if (storageKey || (candidatePath && fs.existsSync(candidatePath))) {
+      resumingJobIds.add(job.id);
+      runInBackground(
+        (async () => {
+          try {
+            const materialized = await materializeRecordingToLocalFile({
+              resourceId: job.resourceId,
+              recordingPath: candidatePath,
+              recordingFileName: job.originalFilename || job.fileName || rec?.recordingFileName,
+              audioStorageKey: storageKey,
+              audioStorageProvider: job.audioStorageProvider || rec?.audioStorageProvider,
+              audioStorageUrl: job.audioStorageUrl || rec?.audioStorageUrl,
+            });
+            if (materialized) {
+              await processRecordingJob(
+                job.id,
+                job.resourceType,
+                job.resourceId,
+                materialized,
+                job.originalFilename || job.fileName,
+                job.language || "auto",
+              );
+            }
+          } finally {
+            resumingJobIds.delete(job.id);
+          }
+        })(),
+      );
+      return;
+    }
+  }
+
+  // Case 1: Verified transcript segments already saved, but analysis stalled > 45s across instances
   if (
     (job.status === "Analyzing" || job.status === "Generating Results") &&
     rec &&

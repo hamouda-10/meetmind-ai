@@ -8,6 +8,7 @@ import {
   ActionItemRecord,
   UserRecord,
   TranscriptSegment,
+  UploadSessionRecord,
 } from "./db";
 import {
   answerGroundedQuestion,
@@ -79,6 +80,19 @@ import {
   validateProfileImageBuffer,
   verifySavedFileIntegrity,
 } from "./storage";
+import {
+  assembleUploadChunksToFile,
+  cleanupUploadChunksData,
+  deleteRecordingAudio,
+  getAudioStorageStatus,
+  openRecordingAudioStream,
+  resolveExistingLocalRecordingPath,
+  resolveRecordingAudioMeta,
+  resolveVerifiedAudioMimeType,
+  saveRecordingAudio,
+  saveUploadChunkData,
+  type AudioStorageProvider,
+} from "./audio-storage";
 import { buildUserDataExport, buildUserProfileOverview } from "./profile";
 import { subscribeSync, notifySync, getLatestSyncEventForUser } from "./sync";
 import { matchesArabicQuery } from "../lib/arabic";
@@ -93,11 +107,15 @@ import {
   parseCookies,
   revokeSessionAndToken,
   sanitizePublicUser,
+  signMediaAccessToken,
+  signUploadSessionToken,
   validateEmailAddress,
   validatePasswordStrength,
   verifyAccessJwt,
+  verifyMediaAccessToken,
   verifyPasswordSecure,
   verifyRefreshJwt,
+  verifyUploadSessionToken,
 } from "./auth";
 
 const escapeHtml = (unsafe: string) =>
@@ -192,6 +210,8 @@ function findAuthorizedResource(
 const RECORDINGS_DIR = getRecordingsDir();
 const CHUNK_UPLOADS_DIR = getChunkUploadsDir();
 
+const UPLOAD_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours for large/slow uploads
+
 interface ChunkUploadSession {
   uploadId: string;
   userId: string;
@@ -204,7 +224,14 @@ interface ChunkUploadSession {
   appLanguage?: "en" | "ar";
   idempotencyKey: string;
   expectedSize: number;
+  storageProvider: AudioStorageProvider;
+  status?: UploadSessionRecord["status"];
+  jobId?: string;
+  resourceId?: string;
+  receivedChunks?: number[];
+  receivedBytes?: number;
   createdAt: number;
+  expiresAt?: number;
 }
 
 function getUploadMetaPath(uploadId: string): string {
@@ -213,30 +240,140 @@ function getUploadMetaPath(uploadId: string): string {
 }
 
 function saveUploadSession(session: ChunkUploadSession): void {
-  fs.mkdirSync(CHUNK_UPLOADS_DIR, { recursive: true });
-  fs.mkdirSync(session.sessionDir, { recursive: true });
-  fs.writeFileSync(getUploadMetaPath(session.uploadId), JSON.stringify(session), "utf-8");
-}
+  const nowIso = new Date().toISOString();
+  const expiresAtMs = session.expiresAt || session.createdAt + UPLOAD_SESSION_TTL_MS;
+  const dbRecord: UploadSessionRecord = {
+    id: session.uploadId,
+    uploadId: session.uploadId,
+    userId: session.userId,
+    fileName: session.fileName,
+    resourceType: session.resourceType,
+    title: session.title,
+    courseCode: session.courseCode,
+    language: session.language,
+    appLanguage: session.appLanguage || "en",
+    idempotencyKey: session.idempotencyKey,
+    expectedSize: session.expectedSize,
+    receivedChunks: Array.isArray(session.receivedChunks) ? session.receivedChunks : [],
+    receivedBytes: session.receivedBytes || 0,
+    status: session.status || "active",
+    storageProvider: session.storageProvider || getAudioStorageStatus().provider,
+    jobId: session.jobId,
+    resourceId: session.resourceId,
+    expiresAt: new Date(expiresAtMs).toISOString(),
+    createdAt: new Date(session.createdAt).toISOString(),
+    updatedAt: nowIso,
+  };
 
-function loadUploadSession(uploadId: string): ChunkUploadSession | null {
-  const safeId = uploadId.replace(/[^a-zA-Z0-9_-]/g, "");
-  if (!safeId) return null;
-  const metaPath = getUploadMetaPath(safeId);
-  if (!fs.existsSync(metaPath)) return null;
+  // Persist durably in DB (synced across Vercel instances when Postgres/KV configured)
+  db.update("uploadSessions", (existing = []) => {
+    const nowMs = Date.now();
+    const pruned = existing.filter((s) => {
+      if (s.uploadId === session.uploadId) return false;
+      const expMs = Date.parse(s.expiresAt || "") || 0;
+      return expMs === 0 || expMs > nowMs - 6 * 3600 * 1000;
+    });
+    return [dbRecord, ...pruned].slice(0, 200);
+  });
+
+  // Also mirror locally for zero-latency local filesystem fallback
   try {
-    return JSON.parse(fs.readFileSync(metaPath, "utf-8")) as ChunkUploadSession;
+    fs.mkdirSync(CHUNK_UPLOADS_DIR, { recursive: true });
+    fs.mkdirSync(session.sessionDir, { recursive: true });
+    fs.writeFileSync(getUploadMetaPath(session.uploadId), JSON.stringify(session), "utf-8");
   } catch {
-    return null;
+    // non-fatal on read-only paths when durable DB/object storage is active
   }
 }
 
-function cleanupUploadSession(session: ChunkUploadSession): void {
-  try {
-    const metaPath = getUploadMetaPath(session.uploadId);
-    if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
-    if (fs.existsSync(session.sessionDir)) {
-      fs.rmSync(session.sessionDir, { recursive: true, force: true });
+function loadUploadSession(
+  uploadId: string,
+  sessionToken?: string | null,
+): ChunkUploadSession | null {
+  const safeId = (uploadId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeId) return null;
+  const nowMs = Date.now();
+
+  // 1. Primary: durable DB record (survives serverless cold starts & multi-instance routing)
+  const dbRec = (db.get("uploadSessions") || []).find((s) => s.uploadId === safeId);
+  if (dbRec) {
+    const expMs = Date.parse(dbRec.expiresAt || "") || 0;
+    if (expMs > 0 && expMs < nowMs && dbRec.status !== "completed") {
+      return null;
     }
+    return {
+      uploadId: dbRec.uploadId,
+      userId: dbRec.userId,
+      sessionDir: path.join(CHUNK_UPLOADS_DIR, safeId),
+      fileName: dbRec.fileName,
+      resourceType: dbRec.resourceType,
+      title: dbRec.title,
+      courseCode: dbRec.courseCode,
+      language: dbRec.language,
+      appLanguage: dbRec.appLanguage,
+      idempotencyKey: dbRec.idempotencyKey,
+      expectedSize: dbRec.expectedSize,
+      storageProvider: dbRec.storageProvider,
+      status: dbRec.status,
+      jobId: dbRec.jobId,
+      resourceId: dbRec.resourceId,
+      receivedChunks: dbRec.receivedChunks || [],
+      receivedBytes: dbRec.receivedBytes || 0,
+      createdAt: Date.parse(dbRec.createdAt) || nowMs,
+      expiresAt: expMs || nowMs + UPLOAD_SESSION_TTL_MS,
+    };
+  }
+
+  // 2. Local filesystem mirror fallback
+  const metaPath = getUploadMetaPath(safeId);
+  if (fs.existsSync(metaPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(metaPath, "utf-8")) as ChunkUploadSession;
+      if (!parsed.expiresAt || parsed.expiresAt > nowMs) {
+        return {
+          ...parsed,
+          storageProvider: parsed.storageProvider || getAudioStorageStatus().provider,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. Stateless HMAC-signed session recovery token (guarantees multi-instance continuity even without remote DB)
+  if (sessionToken) {
+    const claims = verifyUploadSessionToken(sessionToken);
+    if (claims && claims.uploadId === safeId) {
+      const recovered: ChunkUploadSession = {
+        uploadId: claims.uploadId,
+        userId: claims.userId,
+        sessionDir: path.join(CHUNK_UPLOADS_DIR, safeId),
+        fileName: claims.fileName,
+        resourceType: claims.resourceType,
+        title: claims.title,
+        courseCode: claims.courseCode,
+        language: claims.language,
+        appLanguage: claims.appLanguage,
+        idempotencyKey: claims.idempotencyKey,
+        expectedSize: claims.expectedSize,
+        storageProvider: claims.storageProvider,
+        status: "active",
+        receivedChunks: [],
+        receivedBytes: 0,
+        createdAt: claims.createdAt,
+        expiresAt: claims.exp * 1000,
+      };
+      saveUploadSession(recovered);
+      return recovered;
+    }
+  }
+
+  return null;
+}
+
+async function cleanupUploadSession(session: ChunkUploadSession): Promise<void> {
+  try {
+    await cleanupUploadChunksData(session.uploadId, session.storageProvider);
   } catch {
     // ignore cleanup errors
   }
@@ -343,7 +480,20 @@ async function finalizeUploadedRecording(params: {
   const resourceId = resourceType === "meeting" ? `m_${Date.now()}` : `l_${Date.now()}`;
   const now = new Date().toISOString();
   const fileExt = path.extname(originalFilename || effectivePath).toLowerCase();
-  const mimeType = getMimeTypeFromExt(fileExt);
+  const declaredMime = getMimeTypeFromExt(fileExt);
+
+  // Persist verified audio to durable storage backend (Vercel Blob / Postgres BYTEA / persistent Local FS)
+  // BEFORE creating the recording record so playback & retry always have a verified audio source.
+  const storedAudio = await saveRecordingAudio({
+    resourceId,
+    localFilePath: effectivePath,
+    originalFileName: originalFilename,
+    declaredMimeType: probe.detectedMimeType || declaredMime,
+  });
+  effectivePath = storedAudio.localPath;
+  fileSize = storedAudio.sizeBytes;
+  if (!fileSha256) fileSha256 = storedAudio.sha256;
+  const mimeType = storedAudio.mimeType;
 
   const resolvedAppLang: "en" | "ar" = appLanguage || (language?.startsWith("en") ? "en" : "ar");
 
@@ -363,6 +513,9 @@ async function finalizeUploadedRecording(params: {
         appLanguage: resolvedAppLang,
         recordingPath: effectivePath,
         recordingFileName: originalFilename,
+        audioStorageKey: storedAudio.storageKey,
+        audioStorageProvider: storedAudio.storageProvider,
+        audioStorageUrl: storedAudio.storageUrl,
         fileSha256: fileSha256 || undefined,
         fileSize: fileSize || undefined,
         mimeType,
@@ -389,6 +542,9 @@ async function finalizeUploadedRecording(params: {
         appLanguage: resolvedAppLang,
         recordingPath: effectivePath,
         recordingFileName: originalFilename,
+        audioStorageKey: storedAudio.storageKey,
+        audioStorageProvider: storedAudio.storageProvider,
+        audioStorageUrl: storedAudio.storageUrl,
         fileSha256: fileSha256 || undefined,
         fileSize: fileSize || undefined,
         mimeType,
@@ -419,6 +575,9 @@ async function finalizeUploadedRecording(params: {
         ? {
             ...j,
             correlationId,
+            audioStorageKey: storedAudio.storageKey,
+            audioStorageProvider: storedAudio.storageProvider,
+            audioStorageUrl: storedAudio.storageUrl,
             timings: { uploadMs, validationMs },
             milestones: { uploadComplete: true },
             ...(fileSha256 ? { fileSha256 } : {}),
@@ -535,29 +694,71 @@ function findRecordingFile(
   const lecture = db.get("lectures").find((l) => l.id === id);
   const item = meeting || lecture;
 
-  if (item?.recordingPath && fs.existsSync(item.recordingPath)) {
-    const ext = path.extname(item.recordingPath).toLowerCase();
+  const resolvedLocal = resolveExistingLocalRecordingPath({
+    recordingPath: item?.recordingPath,
+    recordingFileName: item?.recordingFileName,
+    storageKey: item?.audioStorageKey,
+    resourceId: id,
+  });
+
+  if (resolvedLocal) {
+    const fileName = item?.recordingFileName || path.basename(resolvedLocal);
     return {
-      filePath: item.recordingPath,
-      fileName: item.recordingFileName || path.basename(item.recordingPath),
-      mimeType: getMimeTypeFromExt(ext),
+      filePath: resolvedLocal,
+      fileName,
+      mimeType: resolveVerifiedAudioMimeType(resolvedLocal, fileName, item?.mimeType),
     };
   }
-
-  if (fs.existsSync(RECORDINGS_DIR)) {
-    const files = fs.readdirSync(RECORDINGS_DIR);
-    const matched = files.find((f) => f.includes(id));
-    if (matched) {
-      const fullPath = path.join(RECORDINGS_DIR, matched);
-      const ext = path.extname(matched).toLowerCase();
-      return {
-        filePath: fullPath,
-        fileName: matched,
-        mimeType: getMimeTypeFromExt(ext),
-      };
-    }
-  }
   return null;
+}
+
+/**
+ * Parses an RFC 7233 single byte range header (bytes=start-end | bytes=start- | bytes=-suffix).
+ */
+function parseHttpByteRange(
+  rangeHeader: string,
+  fileSize: number,
+): { valid: true; start: number; end: number } | { valid: false } {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match || fileSize <= 0) return { valid: false };
+  const [, rawStart, rawEnd] = match;
+  if (!rawStart && !rawEnd) return { valid: false };
+
+  let start: number;
+  let end: number;
+
+  if (!rawStart && rawEnd) {
+    // Suffix byte range: last N bytes
+    const suffix = parseInt(rawEnd, 10);
+    if (!Number.isFinite(suffix) || suffix <= 0) return { valid: false };
+    start = Math.max(0, fileSize - suffix);
+    end = fileSize - 1;
+  } else {
+    start = parseInt(rawStart, 10);
+    end = rawEnd ? parseInt(rawEnd, 10) : fileSize - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= fileSize) {
+      return { valid: false };
+    }
+    end = Math.min(end, fileSize - 1);
+    if (end < start) return { valid: false };
+  }
+
+  return { valid: true, start, end };
+}
+
+function attachSignedMediaUrls<T extends { id: string; audioUrl?: string }>(
+  item: T,
+  user: UserRecord | null,
+  admin: boolean,
+): T & { downloadUrl?: string } {
+  if (!user?.id) return item;
+  const mt = signMediaAccessToken(user.id, item.id, admin, 3600);
+  const enc = encodeURIComponent(mt);
+  return {
+    ...item,
+    audioUrl: `/api/v1/recordings/audio/${item.id}?mt=${enc}`,
+    downloadUrl: `/api/v1/recordings/download/${item.id}?mt=${enc}`,
+  };
 }
 
 function getAuthUser(req: Request): UserRecord | null {
@@ -625,6 +826,7 @@ async function handleApiRequestInner(
     const geminiHealth = getGeminiHealthState();
     const n8nCfg = getN8nConfig();
     const persistence = db.getPersistenceStatus();
+    const audioStorage = getAudioStorageStatus();
     const isVercel = Boolean(process.env.VERCEL);
     const aiConfigured =
       geminiHealth.configured ||
@@ -675,6 +877,13 @@ async function handleApiRequestInner(
         persistenceMode: persistence.mode,
         postgresConfigured: persistence.postgresConfigured,
         remoteKvConfigured: persistence.remoteKvConfigured,
+        audioStorage: {
+          provider: audioStorage.provider,
+          durable: audioStorage.durable,
+          blobConfigured: audioStorage.blobConfigured,
+          postgresConfigured: audioStorage.postgresConfigured,
+          ...(audioStorage.warning ? { warning: audioStorage.warning } : {}),
+        },
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -1263,6 +1472,132 @@ async function handleApiRequestInner(
       wokeActiveJob: matched,
     });
     return Response.json({ received: true, transcriptId, wokeActiveJob: matched });
+  }
+
+  // ----------------------------------------------------
+  // AUTHENTICATED AUDIO STREAMING & DOWNLOAD
+  // Supports Cookie, Authorization: Bearer, OR short-lived resource-scoped HMAC `?mt=` token
+  // so HTML5 <audio src> & <a download> never fail with 401 when cookies are absent/expired.
+  // ----------------------------------------------------
+  if (
+    (pathname.startsWith("/api/v1/recordings/audio/") && (method === "GET" || method === "HEAD")) ||
+    (pathname.startsWith("/api/v1/recordings/download/") && method === "GET")
+  ) {
+    const isDownload = pathname.startsWith("/api/v1/recordings/download/");
+    const id = decodeURIComponent(
+      pathname.replace(
+        isDownload ? "/api/v1/recordings/download/" : "/api/v1/recordings/audio/",
+        "",
+      ),
+    ).trim();
+
+    let mediaUserId: string | null = null;
+    let mediaIsAdmin = false;
+    const stdAuth = authenticateRequest(req);
+    if (stdAuth.ok) {
+      mediaUserId = stdAuth.user.id;
+      mediaIsAdmin = isUserAdmin(stdAuth.user);
+    } else {
+      const mt = url.searchParams.get("mt") || "";
+      const mtCheck = verifyMediaAccessToken(mt, id);
+      if (mtCheck.valid) {
+        mediaUserId = mtCheck.userId;
+        mediaIsAdmin = mtCheck.isAdmin;
+      } else {
+        return Response.json(
+          { error: stdAuth.error, code: stdAuth.code },
+          { status: 401, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
+
+    const meeting = db.get("meetings").find((m) => m.id === id);
+    const lecture = meeting ? undefined : db.get("lectures").find((l) => l.id === id);
+    const item = meeting || lecture;
+    if (item) {
+      const ownerId = meeting ? meeting.hostId : lecture?.instructorId;
+      if (!mediaIsAdmin && ownerId && mediaUserId && ownerId !== mediaUserId) {
+        return Response.json(
+          { error: "Forbidden: you do not have access to this recording." },
+          { status: 403 },
+        );
+      }
+    } else if (!mediaIsAdmin) {
+      return Response.json({ error: "Recording audio file not found" }, { status: 404 });
+    }
+
+    const audioMeta = await resolveRecordingAudioMeta({
+      resourceId: id,
+      recordingPath: item?.recordingPath,
+      recordingFileName: item?.recordingFileName,
+      audioStorageKey: item?.audioStorageKey,
+      audioStorageProvider: item?.audioStorageProvider,
+      audioStorageUrl: item?.audioStorageUrl,
+      mimeType: item?.mimeType,
+    });
+
+    if (!audioMeta || !audioMeta.exists || audioMeta.sizeBytes <= 0) {
+      return Response.json(
+        { error: "Recording audio file not found in storage.", code: "AUDIO_NOT_FOUND" },
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const baseHeaders: Record<string, string> = {
+      "Content-Type": audioMeta.mimeType,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "private, max-age=300",
+      "X-Audio-Storage-Provider": audioMeta.storageProvider,
+    };
+
+    if (isDownload) {
+      const asciiFallback =
+        audioMeta.fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") ||
+        `recording_${id}`;
+      const utf8Encoded = encodeURIComponent(audioMeta.fileName);
+      baseHeaders["Content-Disposition"] =
+        `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`;
+      baseHeaders["Content-Length"] = String(audioMeta.sizeBytes);
+      const stream = await openRecordingAudioStream(audioMeta);
+      return new Response(stream, { status: 200, headers: baseHeaders });
+    }
+
+    // Proper HTTP HEAD support (exact headers, zero body)
+    if (method === "HEAD") {
+      baseHeaders["Content-Length"] = String(audioMeta.sizeBytes);
+      return new Response(null, { status: 200, headers: baseHeaders });
+    }
+
+    const rangeHeader = req.headers.get("range");
+    if (rangeHeader) {
+      const parsed = parseHttpByteRange(rangeHeader, audioMeta.sizeBytes);
+      if (!parsed.valid) {
+        return new Response(null, {
+          status: 416,
+          headers: {
+            "Content-Range": `bytes */${audioMeta.sizeBytes}`,
+            "Accept-Ranges": "bytes",
+          },
+        });
+      }
+      const chunkSize = parsed.end - parsed.start + 1;
+      const stream = await openRecordingAudioStream(audioMeta, {
+        start: parsed.start,
+        end: parsed.end,
+      });
+      return new Response(stream, {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          "Content-Range": `bytes ${parsed.start}-${parsed.end}/${audioMeta.sizeBytes}`,
+          "Content-Length": String(chunkSize),
+        },
+      });
+    }
+
+    baseHeaders["Content-Length"] = String(audioMeta.sizeBytes);
+    const fullStream = await openRecordingAudioStream(audioMeta);
+    return new Response(fullStream, { status: 200, headers: baseHeaders });
   }
 
   // ----------------------------------------------------
@@ -1958,14 +2293,15 @@ async function handleApiRequestInner(
   // ----------------------------------------------------
   if (pathname === "/api/v1/meetings" && method === "GET") {
     const user = getAuthUser(req);
+    const admin = isUserAdmin(user);
     const allMeetings = db.get("meetings");
-    const scoped = (
-      isUserAdmin(user) ? allMeetings : allMeetings.filter((m) => m.hostId === user?.id)
-    ).map(({ rawSegments: _rs, htmlReport: _hr, ...rest }) => {
-      void _rs;
-      void _hr;
-      return rest;
-    });
+    const scoped = (admin ? allMeetings : allMeetings.filter((m) => m.hostId === user?.id)).map(
+      ({ rawSegments: _rs, htmlReport: _hr, ...rest }) => {
+        void _rs;
+        void _hr;
+        return attachSignedMediaUrls(rest, user, admin);
+      },
+    );
     return Response.json(scoped, {
       headers: {
         "Cache-Control": "no-store",
@@ -2078,12 +2414,13 @@ async function handleApiRequestInner(
 
   if (pathname.startsWith("/api/v1/meetings/") && method === "GET") {
     const user = getAuthUser(req);
+    const admin = isUserAdmin(user);
     const id = pathname.replace("/api/v1/meetings/", "");
-    const meeting = db
-      .get("meetings")
-      .find((m) => m.id === id && (isUserAdmin(user) || m.hostId === user?.id));
+    const meeting = db.get("meetings").find((m) => m.id === id && (admin || m.hostId === user?.id));
     if (!meeting) return Response.json({ error: "Meeting not found" }, { status: 404 });
-    return Response.json(meeting);
+    return Response.json(attachSignedMediaUrls(meeting, user, admin), {
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   if (pathname.startsWith("/api/v1/meetings/") && method === "DELETE") {
@@ -2096,13 +2433,12 @@ async function handleApiRequestInner(
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
     if (meeting) {
-      if (meeting.recordingPath && fs.existsSync(meeting.recordingPath)) {
-        try {
-          fs.unlinkSync(meeting.recordingPath);
-        } catch (e) {
-          console.error("Error unlinking audio:", e);
-        }
-      }
+      await deleteRecordingAudio({
+        recordingPath: meeting.recordingPath,
+        audioStorageKey: meeting.audioStorageKey,
+        audioStorageProvider: meeting.audioStorageProvider,
+        audioStorageUrl: meeting.audioStorageUrl,
+      });
       if (fs.existsSync(RECORDINGS_DIR)) {
         const files = fs.readdirSync(RECORDINGS_DIR);
         for (const f of files) {
@@ -2141,13 +2477,14 @@ async function handleApiRequestInner(
   // ----------------------------------------------------
   if (pathname === "/api/v1/lectures" && method === "GET") {
     const user = getAuthUser(req);
+    const admin = isUserAdmin(user);
     const allLectures = db.get("lectures");
     const scoped = (
-      isUserAdmin(user) ? allLectures : allLectures.filter((l) => l.instructorId === user?.id)
+      admin ? allLectures : allLectures.filter((l) => l.instructorId === user?.id)
     ).map(({ rawSegments: _rs, htmlReport: _hr, ...rest }) => {
       void _rs;
       void _hr;
-      return rest;
+      return attachSignedMediaUrls(rest, user, admin);
     });
     return Response.json(scoped, {
       headers: {
@@ -2261,12 +2598,15 @@ async function handleApiRequestInner(
 
   if (pathname.startsWith("/api/v1/lectures/") && method === "GET") {
     const user = getAuthUser(req);
+    const admin = isUserAdmin(user);
     const id = pathname.replace("/api/v1/lectures/", "");
     const lecture = db
       .get("lectures")
-      .find((l) => l.id === id && (isUserAdmin(user) || l.instructorId === user?.id));
+      .find((l) => l.id === id && (admin || l.instructorId === user?.id));
     if (!lecture) return Response.json({ error: "Lecture not found" }, { status: 404 });
-    return Response.json(lecture);
+    return Response.json(attachSignedMediaUrls(lecture, user, admin), {
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   if (pathname.startsWith("/api/v1/lectures/") && method === "DELETE") {
@@ -2279,13 +2619,12 @@ async function handleApiRequestInner(
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
     if (lecture) {
-      if (lecture.recordingPath && fs.existsSync(lecture.recordingPath)) {
-        try {
-          fs.unlinkSync(lecture.recordingPath);
-        } catch (e) {
-          console.error("Error unlinking audio:", e);
-        }
-      }
+      await deleteRecordingAudio({
+        recordingPath: lecture.recordingPath,
+        audioStorageKey: lecture.audioStorageKey,
+        audioStorageProvider: lecture.audioStorageProvider,
+        audioStorageUrl: lecture.audioStorageUrl,
+      });
       if (fs.existsSync(RECORDINGS_DIR)) {
         const files = fs.readdirSync(RECORDINGS_DIR);
         for (const f of files) {
@@ -2375,13 +2714,13 @@ async function handleApiRequestInner(
     const rawAppLang = req.headers.get("x-app-language") || body.appLanguage;
     const appLanguage: "en" | "ar" = rawAppLang === "ar" ? "ar" : "en";
 
-    if (!fs.existsSync(CHUNK_UPLOADS_DIR)) {
-      fs.mkdirSync(CHUNK_UPLOADS_DIR, { recursive: true });
-    }
-
+    const storageStatus = getAudioStorageStatus();
     const uploadId = `upl_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
     const sessionDir = path.join(CHUNK_UPLOADS_DIR, uploadId);
-    saveUploadSession({
+    const createdAt = Date.now();
+    const expiresAt = createdAt + UPLOAD_SESSION_TTL_MS;
+
+    const sessionObj: ChunkUploadSession = {
       uploadId,
       userId: user?.id || "usr_admin",
       sessionDir,
@@ -2393,20 +2732,54 @@ async function handleApiRequestInner(
       appLanguage,
       idempotencyKey,
       expectedSize,
-      createdAt: Date.now(),
+      storageProvider: storageStatus.provider,
+      status: "active",
+      receivedChunks: [],
+      receivedBytes: 0,
+      createdAt,
+      expiresAt,
+    };
+
+    saveUploadSession(sessionObj);
+    await db.flushRemoteSync();
+
+    const sessionToken = signUploadSessionToken({
+      uploadId,
+      userId: sessionObj.userId,
+      fileName,
+      resourceType,
+      title,
+      courseCode,
+      language,
+      appLanguage,
+      idempotencyKey,
+      expectedSize,
+      storageProvider: storageStatus.provider,
+      createdAt,
     });
 
-    return Response.json({ uploadId }, { status: 201 });
+    return Response.json(
+      {
+        uploadId,
+        sessionToken,
+        storageProvider: storageStatus.provider,
+        durableStorage: storageStatus.durable,
+        recommendedConcurrency: storageStatus.durable ? 3 : 1,
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   if (pathname === "/api/v1/recordings/upload/chunk" && method === "POST") {
     const user = getAuthUser(req);
     const uploadId = url.searchParams.get("uploadId") || "";
+    const sessionToken = req.headers.get("X-Upload-Session-Token") || url.searchParams.get("st");
     const indexParam = Number(url.searchParams.get("index") ?? url.searchParams.get("chunkIndex"));
     if (!Number.isInteger(indexParam) || indexParam < 0 || indexParam > 100_000) {
       return Response.json({ error: "Invalid chunk index." }, { status: 400 });
     }
-    const session = loadUploadSession(uploadId);
+    const session = loadUploadSession(uploadId, sessionToken);
     if (!session) {
       return Response.json(
         { error: "Upload session not found or expired.", category: "IncompleteUpload" },
@@ -2422,33 +2795,42 @@ async function handleApiRequestInner(
       return Response.json({ error: "Empty upload chunk." }, { status: 400 });
     }
 
-    // Write each chunk to an indexed file so retries overwrite atomically (zero duplicate-byte corruption)
-    fs.mkdirSync(session.sessionDir, { recursive: true });
-    const chunkFile = path.join(session.sessionDir, `chunk_${String(indexParam).padStart(6, "0")}`);
-    const tmpChunkFile = `${chunkFile}.tmp`;
-    fs.writeFileSync(tmpChunkFile, chunkBuf);
-    fs.renameSync(tmpChunkFile, chunkFile);
+    const savedChunk = await saveUploadChunkData(uploadId, indexParam, chunkBuf);
+    const updatedChunks = Array.from(new Set([...(session.receivedChunks || []), indexParam])).sort(
+      (a, b) => a - b,
+    );
+    const receivedBytes =
+      typeof savedChunk.receivedBytes === "number"
+        ? savedChunk.receivedBytes
+        : (session.receivedBytes || 0) + chunkBuf.length;
 
-    let receivedBytes = 0;
-    for (const f of fs.readdirSync(session.sessionDir)) {
-      if (f.startsWith("chunk_") && !f.endsWith(".tmp")) {
-        receivedBytes += fs.statSync(path.join(session.sessionDir, f)).size;
-      }
-    }
-
-    return Response.json({
-      uploadId,
-      index: indexParam,
+    saveUploadSession({
+      ...session,
+      storageProvider: savedChunk.storageProvider,
+      receivedChunks: updatedChunks,
       receivedBytes,
-      expectedSize: session.expectedSize,
     });
+
+    return Response.json(
+      {
+        uploadId,
+        index: indexParam,
+        receivedBytes,
+        expectedSize: session.expectedSize,
+        storageProvider: savedChunk.storageProvider,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   if (pathname === "/api/v1/recordings/upload/complete" && method === "POST") {
     const user = getAuthUser(req);
     const body = await req.json();
     const uploadId = String(body.uploadId || "");
-    const session = loadUploadSession(uploadId);
+    const sessionToken =
+      req.headers.get("X-Upload-Session-Token") ||
+      (typeof body.sessionToken === "string" ? body.sessionToken : null);
+    const session = loadUploadSession(uploadId, sessionToken);
     if (!session) {
       return Response.json(
         { error: "Upload session not found or expired.", category: "IncompleteUpload" },
@@ -2459,37 +2841,44 @@ async function handleApiRequestInner(
       return Response.json({ error: "Forbidden." }, { status: 403 });
     }
 
-    if (!fs.existsSync(session.sessionDir)) {
-      cleanupUploadSession(session);
+    // Idempotent completion: if this upload session already completed, return its existing job/resource!
+    if (session.status === "completed" && session.jobId && session.resourceId) {
+      const existingJob = db.get("jobs").find((j) => j.id === session.jobId);
       return Response.json(
-        { error: "Uploaded temporary chunks are missing.", category: "StorageError" },
-        { status: 500 },
-      );
-    }
-
-    const chunkFiles = fs
-      .readdirSync(session.sessionDir)
-      .filter((f) => f.startsWith("chunk_") && !f.endsWith(".tmp"))
-      .sort();
-
-    if (chunkFiles.length === 0) {
-      cleanupUploadSession(session);
-      return Response.json(
-        { error: "No upload chunks were received.", category: "IncompleteUpload" },
-        { status: 400 },
+        {
+          message: "Upload already completed. Returning existing transcription job.",
+          deduplicated: true,
+          jobId: session.jobId,
+          resourceId: session.resourceId,
+          resourceType: session.resourceType,
+          status: existingJob?.status || "Queued",
+        },
+        { status: 202, headers: { "Cache-Control": "no-store" } },
       );
     }
 
     const savedPath = resolveSafeRecordingPath(session.fileName);
-    const fd = fs.openSync(savedPath, "w");
-    try {
-      for (const chunkName of chunkFiles) {
-        const data = fs.readFileSync(path.join(session.sessionDir, chunkName));
-        fs.writeSync(fd, data);
+    const assembled = await assembleUploadChunksToFile({
+      uploadId: session.uploadId,
+      targetPath: savedPath,
+      storageProvider: session.storageProvider,
+    });
+
+    if (!assembled.ok) {
+      try {
+        if (fs.existsSync(savedPath)) fs.unlinkSync(savedPath);
+      } catch {
+        /* ignore */
       }
-    } finally {
-      fs.closeSync(fd);
-      cleanupUploadSession(session);
+      return Response.json(
+        {
+          error:
+            assembled.error ||
+            "Uploaded audio chunks could not be assembled. Please retry the upload.",
+          category: "IncompleteUpload",
+        },
+        { status: 400 },
+      );
     }
 
     const integrity = verifySavedFileIntegrity(savedPath, session.expectedSize);
@@ -2516,7 +2905,7 @@ async function handleApiRequestInner(
           ? "en"
           : "ar");
 
-    return await finalizeUploadedRecording({
+    const finalizeResp = await finalizeUploadedRecording({
       savedPath,
       originalFilename: session.fileName,
       resourceType: session.resourceType,
@@ -2529,6 +2918,25 @@ async function handleApiRequestInner(
       uploadStartedAtMs: session.createdAt,
       correlationId: session.uploadId,
     });
+
+    // Only clean up temporary chunks AFTER finalizeUploadedRecording persisted the recording cleanly
+    if (finalizeResp.status >= 200 && finalizeResp.status < 300) {
+      try {
+        const cloned = await finalizeResp.clone().json();
+        saveUploadSession({
+          ...session,
+          status: "completed",
+          jobId: cloned?.jobId,
+          resourceId: cloned?.resourceId,
+        });
+      } catch {
+        saveUploadSession({ ...session, status: "completed" });
+      }
+      await cleanupUploadSession(session);
+      await db.flushRemoteSync();
+    }
+
+    return finalizeResp;
   }
 
   if (
@@ -2873,10 +3281,14 @@ async function handleApiRequestInner(
   }
 
   // ----------------------------------------------------
-  // AUDIO STREAMING & DOWNLOAD (With HTTP 206 Range Seeking)
+  // AUDIO ACCESS METADATA & SIGNED PLAYBACK URL REFRESH
   // ----------------------------------------------------
-  if (pathname.startsWith("/api/v1/recordings/audio/") && (method === "GET" || method === "HEAD")) {
-    const id = pathname.replace("/api/v1/recordings/audio/", "");
+  if (
+    pathname.startsWith("/api/v1/recordings/") &&
+    pathname.endsWith("/audio-access") &&
+    method === "GET"
+  ) {
+    const id = pathname.replace("/api/v1/recordings/", "").replace("/audio-access", "");
     const resCheck = findAuthorizedResource(id, currentUser, currentIsAdmin);
     if (resCheck.item && !resCheck.authorized) {
       return Response.json(
@@ -2885,111 +3297,42 @@ async function handleApiRequestInner(
       );
     }
     if (!resCheck.item && !currentIsAdmin) {
-      return Response.json({ error: "Recording audio file not found" }, { status: 404 });
-    }
-    const fileInfo = findRecordingFile(id);
-
-    if (!fileInfo || !fs.existsSync(fileInfo.filePath)) {
-      return Response.json({ error: "Recording audio file not found" }, { status: 404 });
+      return Response.json({ error: "Recording not found." }, { status: 404 });
     }
 
-    const stat = fs.statSync(fileInfo.filePath);
-    const fileSize = stat.size;
-    const range = req.headers.get("range");
-
-    if (range) {
-      const parts = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-      const chunksize = end - start + 1;
-      const nodeStream = fs.createReadStream(fileInfo.filePath, { start, end });
-      const webStream = new ReadableStream({
-        start(controller) {
-          nodeStream.on("data", (chunk) => controller.enqueue(chunk));
-          nodeStream.on("end", () => controller.close());
-          nodeStream.on("error", (err) => controller.error(err));
-        },
-        cancel() {
-          nodeStream.destroy();
-        },
-      });
-
-      return new Response(webStream, {
-        status: 206,
-        headers: {
-          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
-          "Accept-Ranges": "bytes",
-          "Content-Length": String(chunksize),
-          "Content-Type": fileInfo.mimeType,
-        },
-      });
-    }
-
-    const nodeStream = fs.createReadStream(fileInfo.filePath);
-    const webStream = new ReadableStream({
-      start(controller) {
-        nodeStream.on("data", (chunk) => controller.enqueue(chunk));
-        nodeStream.on("end", () => controller.close());
-        nodeStream.on("error", (err) => controller.error(err));
-      },
-      cancel() {
-        nodeStream.destroy();
-      },
+    const item = resCheck.item;
+    const meta = await resolveRecordingAudioMeta({
+      resourceId: id,
+      recordingPath: item?.recordingPath,
+      recordingFileName: item?.recordingFileName,
+      audioStorageKey: item?.audioStorageKey,
+      audioStorageProvider: item?.audioStorageProvider,
+      audioStorageUrl: item?.audioStorageUrl,
+      mimeType: item?.mimeType,
     });
 
-    return new Response(webStream, {
-      status: 200,
-      headers: {
-        "Content-Length": String(fileSize),
-        "Accept-Ranges": "bytes",
-        "Content-Type": fileInfo.mimeType,
-      },
-    });
-  }
-
-  if (pathname.startsWith("/api/v1/recordings/download/") && method === "GET") {
-    const id = pathname.replace("/api/v1/recordings/download/", "");
-    const resCheck = findAuthorizedResource(id, currentUser, currentIsAdmin);
-    if (resCheck.item && !resCheck.authorized) {
+    if (!meta || !meta.exists) {
       return Response.json(
-        { error: "Forbidden: you do not have access to this recording." },
-        { status: 403 },
+        { available: false, resourceId: id, error: "Recording audio file is unavailable." },
+        { headers: { "Cache-Control": "no-store" } },
       );
     }
-    if (!resCheck.item && !currentIsAdmin) {
-      return Response.json({ error: "Recording audio file not found" }, { status: 404 });
-    }
-    const fileInfo = findRecordingFile(id);
 
-    if (!fileInfo || !fs.existsSync(fileInfo.filePath)) {
-      return Response.json({ error: "Recording audio file not found" }, { status: 404 });
-    }
-
-    const stat = fs.statSync(fileInfo.filePath);
-    const nodeStream = fs.createReadStream(fileInfo.filePath);
-    const webStream = new ReadableStream({
-      start(controller) {
-        nodeStream.on("data", (chunk) => controller.enqueue(chunk));
-        nodeStream.on("end", () => controller.close());
-        nodeStream.on("error", (err) => controller.error(err));
+    const mt = signMediaAccessToken(currentUser.id, id, currentIsAdmin, 3600);
+    const enc = encodeURIComponent(mt);
+    return Response.json(
+      {
+        available: true,
+        resourceId: id,
+        audioUrl: `/api/v1/recordings/audio/${id}?mt=${enc}`,
+        downloadUrl: `/api/v1/recordings/download/${id}?mt=${enc}`,
+        mimeType: meta.mimeType,
+        sizeBytes: meta.sizeBytes,
+        fileName: meta.fileName,
+        storageProvider: meta.storageProvider,
       },
-      cancel() {
-        nodeStream.destroy();
-      },
-    });
-
-    const asciiFallback =
-      fileInfo.fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") || `recording_${id}`;
-    const utf8Encoded = encodeURIComponent(fileInfo.fileName);
-
-    return new Response(webStream, {
-      status: 200,
-      headers: {
-        "Content-Length": String(stat.size),
-        "Content-Type": fileInfo.mimeType,
-        "Content-Disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`,
-      },
-    });
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   // ----------------------------------------------------
@@ -4510,6 +4853,73 @@ ${segments.map((s) => `<div class="seg"><div class="meta">[${fmtTime(s.startTime
         audioUrl = `/api/v1/recordings/audio/${resourceId}`;
       } catch (e) {
         console.error("Failed to write recording audio file:", e);
+      }
+    }
+
+    // Persist assembled/uploaded live audio through durable storage backend (Vercel Blob / Postgres / Local FS)
+    let liveStorageKey: string | undefined = existingItem?.audioStorageKey;
+    let liveStorageProvider: AudioStorageProvider | undefined = existingItem?.audioStorageProvider;
+    let liveStorageUrl: string | undefined = existingItem?.audioStorageUrl;
+    let liveMimeType: string | undefined = existingItem?.mimeType;
+    let liveFileSize: number | undefined = existingItem?.fileSize;
+
+    if (recordingPath && fs.existsSync(recordingPath)) {
+      try {
+        const storedLive = await saveRecordingAudio({
+          resourceId,
+          localFilePath: recordingPath,
+          originalFileName: recordingFileName || path.basename(recordingPath),
+          declaredMimeType: uploadedAudioMime,
+        });
+        recordingPath = storedLive.localPath;
+        recordingFileName = storedLive.fileName;
+        liveStorageKey = storedLive.storageKey;
+        liveStorageProvider = storedLive.storageProvider;
+        liveStorageUrl = storedLive.storageUrl;
+        liveMimeType = storedLive.mimeType;
+        liveFileSize = storedLive.sizeBytes;
+        audioUrl = `/api/v1/recordings/audio/${resourceId}`;
+
+        // Update existing draft record immediately with durable audio metadata
+        if (existingMeeting) {
+          db.update("meetings", (list) =>
+            list.map((m) =>
+              m.id === resourceId
+                ? {
+                    ...m,
+                    recordingPath,
+                    recordingFileName,
+                    audioStorageKey: liveStorageKey,
+                    audioStorageProvider: liveStorageProvider,
+                    audioStorageUrl: liveStorageUrl,
+                    mimeType: liveMimeType,
+                    fileSize: liveFileSize,
+                    audioUrl,
+                  }
+                : m,
+            ),
+          );
+        } else if (existingLecture) {
+          db.update("lectures", (list) =>
+            list.map((l) =>
+              l.id === resourceId
+                ? {
+                    ...l,
+                    recordingPath,
+                    recordingFileName,
+                    audioStorageKey: liveStorageKey,
+                    audioStorageProvider: liveStorageProvider,
+                    audioStorageUrl: liveStorageUrl,
+                    mimeType: liveMimeType,
+                    fileSize: liveFileSize,
+                    audioUrl,
+                  }
+                : l,
+            ),
+          );
+        }
+      } catch (storeErr) {
+        console.warn("Durable live audio persistence notice:", storeErr);
       }
     }
 

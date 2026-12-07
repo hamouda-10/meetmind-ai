@@ -244,6 +244,9 @@ export interface MeetingRecord {
   appLanguage?: "en" | "ar";
   recordingPath?: string;
   recordingFileName?: string;
+  audioStorageKey?: string;
+  audioStorageProvider?: "vercel-blob" | "postgres-bytea" | "local-fs" | "ephemeral-tmp";
+  audioStorageUrl?: string;
   fileSha256?: string;
   fileSize?: number;
   mimeType?: string;
@@ -312,6 +315,9 @@ export interface LectureRecord {
   appLanguage?: "en" | "ar";
   recordingPath?: string;
   recordingFileName?: string;
+  audioStorageKey?: string;
+  audioStorageProvider?: "vercel-blob" | "postgres-bytea" | "local-fs" | "ephemeral-tmp";
+  audioStorageUrl?: string;
   fileSha256?: string;
   fileSize?: number;
   mimeType?: string;
@@ -513,6 +519,9 @@ export interface JobRecord {
   resourceId: string;
   fileName: string;
   filePath?: string;
+  audioStorageKey?: string;
+  audioStorageProvider?: "vercel-blob" | "postgres-bytea" | "local-fs" | "ephemeral-tmp";
+  audioStorageUrl?: string;
   originalFilename?: string;
   fileSha256?: string;
   language?: string;
@@ -554,6 +563,29 @@ export interface JobRecord {
   updatedAt: string;
 }
 
+export interface UploadSessionRecord {
+  id: string; // matches uploadId for mergeById compatibility
+  uploadId: string;
+  userId: string;
+  fileName: string;
+  resourceType: "meeting" | "lecture";
+  title: string;
+  courseCode: string;
+  language: string;
+  appLanguage: "en" | "ar";
+  idempotencyKey: string;
+  expectedSize: number;
+  receivedChunks: number[];
+  receivedBytes: number;
+  status: "active" | "completing" | "completed" | "failed" | "expired";
+  storageProvider: "vercel-blob" | "postgres-bytea" | "local-fs" | "ephemeral-tmp";
+  jobId?: string;
+  resourceId?: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AuditRecord {
   id: string;
   userId: string;
@@ -579,6 +611,7 @@ export interface DatabaseSchema {
   notifications: NotificationRecord[];
   calendarEvents: CalendarEventRecord[];
   jobs: JobRecord[];
+  uploadSessions: UploadSessionRecord[];
   auditLogs: AuditRecord[];
   recordingSessions: RecordingSessionRecord[];
   deletedResourceIds: string[];
@@ -652,6 +685,7 @@ function getInitialData(): DatabaseSchema {
     notifications: [],
     calendarEvents: [],
     jobs: [],
+    uploadSessions: [],
     recordingSessions: [],
     deletedResourceIds: [],
     auditLogs: [
@@ -848,6 +882,19 @@ export function mergeDatabaseSnapshots(
     (s) => deletedSet.has(s.id),
   );
 
+  const nowMs = Date.now();
+  const uploadSessions = mergeById(
+    local.uploadSessions || [],
+    remote.uploadSessions || [],
+    (s) =>
+      parseIsoMs(s.updatedAt || s.createdAt) +
+      (s.receivedChunks?.length || 0) +
+      (s.status === "completed" ? 10000 : 0),
+    (s) => parseIsoMs(s.expiresAt) > 0 && parseIsoMs(s.expiresAt) < nowMs - 6 * 3600 * 1000,
+  )
+    .sort((a, b) => parseIsoMs(b.createdAt) - parseIsoMs(a.createdAt))
+    .slice(0, 200);
+
   const auditLogs = mergeById(local.auditLogs, remote.auditLogs, (a) => parseIsoMs(a.timestamp))
     .sort((a, b) => parseIsoMs(b.timestamp) - parseIsoMs(a.timestamp))
     .slice(0, 400);
@@ -869,6 +916,7 @@ export function mergeDatabaseSnapshots(
     notifications,
     calendarEvents,
     jobs,
+    uploadSessions,
     recordingSessions,
     deletedResourceIds: Array.from(deletedSet).slice(-1000),
     auditLogs,
@@ -1091,6 +1139,7 @@ class DatabaseManager {
     if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
     if (!Array.isArray(parsed.calendarEvents)) parsed.calendarEvents = [];
     if (!Array.isArray(parsed.jobs)) parsed.jobs = [];
+    if (!Array.isArray(parsed.uploadSessions)) parsed.uploadSessions = [];
     if (!Array.isArray(parsed.recordingSessions)) parsed.recordingSessions = [];
     if (!Array.isArray(parsed.deletedResourceIds)) parsed.deletedResourceIds = [];
     if (!Array.isArray(parsed.auditLogs)) parsed.auditLogs = [];
