@@ -636,16 +636,16 @@ export default function AIWorkspaceView() {
         }
       />
       {/* Target Resource Selector */}
-      <GlassCard className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <GlassCard className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg gradient-primary text-primary-foreground">
             <Sparkles className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {t("activeContext")}
             </div>
-            <div className="text-sm font-medium">
+            <div className="text-sm font-medium truncate">
               {currentResource ? currentResource.title : t("noRecordingSelected")}
             </div>
           </div>
@@ -669,7 +669,7 @@ export default function AIWorkspaceView() {
 
       {/* Grounded Q&A Assistant with 3D Hologram */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] items-start">
-        <GlassCard className="relative overflow-hidden p-6 space-y-4 gold-card-animated-border shadow-2xl">
+        <GlassCard className="relative min-w-0 overflow-hidden p-4 sm:p-6 space-y-4 border border-[#DCEBF0] shadow-xs">
           <div className="pointer-events-none absolute inset-0 gradient-primary opacity-10" />
           <div className="relative">
             <div className="flex items-center justify-between gap-2">
@@ -719,7 +719,7 @@ export default function AIWorkspaceView() {
                     }
                   }
                 }}
-                className="max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-background/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0 max-h-32 min-h-10 flex-1 resize-none rounded-md border border-input bg-background/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               {isStreaming ? (
                 <Button
@@ -777,7 +777,7 @@ export default function AIWorkspaceView() {
                         ) : item.evidenceFound === false ? (
                           <Badge
                             variant="outline"
-                            className="border-amber-500/40 bg-amber-500/10 text-amber-400 text-[10px] gap-1"
+                            className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] text-[10px] gap-1"
                           >
                             <AlertCircle className="h-3 w-3" />
                             <span>{isRtl ? "غير موجود في النص" : "Not in transcript"}</span>
@@ -840,7 +840,7 @@ export default function AIWorkspaceView() {
         </GlassCard>
 
         {/* 3D Holographic Visualizer (Lazy-loaded to keep Three.js off critical path) */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Suspense
             fallback={
               <div className="h-80 w-full rounded-2xl border border-primary/20 bg-secondary/30 flex items-center justify-center text-xs text-muted-foreground gap-2">
@@ -865,8 +865,8 @@ export default function AIWorkspaceView() {
             </div>
             <p className="leading-relaxed text-[11px]">
               {isRtl
-                ? "يتفاعل المجسم الذهبي في الزمن الحقيقي مع حركة المؤشر ويحاكي ترددات الصوت المفرغة عبر Three.js وWebGL."
-                : "The golden sphere interacts in real time with the cursor and simulates extracted voice frequencies via Three.js and WebGL."}
+                ? "يتفاعل المجسم السماوي في الزمن الحقيقي مع حركة المؤشر ويحاكي ترددات الصوت المفرغة عبر Three.js وWebGL."
+                : "The cyan sphere interacts in real time with the cursor and simulates extracted voice frequencies via Three.js and WebGL."}
             </p>
           </div>
         </div>
@@ -967,7 +967,7 @@ export default function AIWorkspaceView() {
                 variant="ghost"
                 size="sm"
                 disabled={isBusy}
-                className="mt-3 -ml-2 text-primary gap-1"
+                className="mt-3 -ms-2 text-primary gap-1"
               >
                 <span>
                   {isBusy ? (isRtl ? "جارٍ التشغيل..." : "Running...") : isRtl ? "تشغيل" : "Run"}

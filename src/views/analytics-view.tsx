@@ -20,7 +20,7 @@ function fmtSec(ms?: number): string {
 export default function AnalyticsView() {
   const { t, isRtl } = useTranslation();
   const { data: metrics, isLoading } = useQuery({
-    queryKey: ["dashboard-metrics"],
+    queryKey: ["dashboardMetrics"],
     queryFn: () => api.getDashboardMetrics(),
   });
 
@@ -53,7 +53,7 @@ export default function AnalyticsView() {
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           <StatCard
             label={isRtl ? "إجمالي التسجيلات" : "Total Recordings"}
             value={String(totalRecordings)}
@@ -73,14 +73,14 @@ export default function AnalyticsView() {
             value={`${taskCompletionRate}%`}
             delta={{ value: `${taskCompletionRate}%`, direction: "up" }}
             icon={Users}
-            tone="pink"
+            tone="deep"
           />
           <StatCard
             label={isRtl ? "المهام المستخرجة" : "Extracted Tasks"}
             value={String(totalTasks)}
             delta={{ value: totalTasks > 0 ? `+${totalTasks}` : "0", direction: "up" }}
             icon={Sparkles}
-            tone="amber"
+            tone="soft"
           />
         </div>
       )}

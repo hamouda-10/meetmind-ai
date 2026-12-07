@@ -99,7 +99,7 @@ export function UserAvatar({
     <span
       aria-label={name || "User avatar"}
       className={cn(
-        "flex items-center justify-center bg-gradient-to-br from-amber-400/25 to-amber-600/25 border border-amber-500/40 font-bold text-amber-300 select-none",
+        "flex items-center justify-center bg-[#E5F6FA] border border-[#A9DDE8] font-bold text-[#078AA8] select-none",
         className,
         fallbackClassName,
       )}

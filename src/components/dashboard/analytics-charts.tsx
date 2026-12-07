@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { GlassCard } from "@/components/common/glass-card";
 import { SectionHeader } from "@/components/common/section-header";
@@ -59,17 +60,19 @@ const AR_WEEK_MAP: Record<string, string> = {
   W4: "أ4",
 };
 
-export function WeeklyAnalytics() {
+export const WeeklyAnalytics = memo(function WeeklyAnalytics() {
   const { isRtl } = useTranslation();
   const { data: trends } = useQuery<DashboardTrends>({
     queryKey: ["dashboard-trends"],
     queryFn: () => api.getDashboardTrends(),
   });
 
-  const rawWeekly = trends?.weekly || EMPTY_WEEKLY;
-  const weeklyData = isRtl
-    ? rawWeekly.map((item) => ({ ...item, day: AR_DAY_MAP[item.day] || item.day }))
-    : rawWeekly;
+  const weeklyData = useMemo(() => {
+    const rawWeekly = trends?.weekly || EMPTY_WEEKLY;
+    return isRtl
+      ? rawWeekly.map((item) => ({ ...item, day: AR_DAY_MAP[item.day] || item.day }))
+      : rawWeekly;
+  }, [trends?.weekly, isRtl]);
 
   return (
     <GlassCard className="p-5" dir={isRtl ? "rtl" : "ltr"}>
@@ -107,19 +110,21 @@ export function WeeklyAnalytics() {
       </div>
     </GlassCard>
   );
-}
+});
 
-export function MeetingAnalytics() {
+export const MeetingAnalytics = memo(function MeetingAnalytics() {
   const { isRtl } = useTranslation();
   const { data: trends } = useQuery<DashboardTrends>({
     queryKey: ["dashboard-trends"],
     queryFn: () => api.getDashboardTrends(),
   });
 
-  const rawTrend = trends?.meetingTrend || EMPTY_TREND;
-  const trendData = isRtl
-    ? rawTrend.map((item) => ({ ...item, m: AR_WEEK_MAP[item.m] || item.m }))
-    : rawTrend;
+  const trendData = useMemo(() => {
+    const rawTrend = trends?.meetingTrend || EMPTY_TREND;
+    return isRtl
+      ? rawTrend.map((item) => ({ ...item, m: AR_WEEK_MAP[item.m] || item.m }))
+      : rawTrend;
+  }, [trends?.meetingTrend, isRtl]);
 
   return (
     <GlassCard className="p-5" dir={isRtl ? "rtl" : "ltr"}>
@@ -165,19 +170,21 @@ export function MeetingAnalytics() {
       </div>
     </GlassCard>
   );
-}
+});
 
-export function LectureAnalytics() {
+export const LectureAnalytics = memo(function LectureAnalytics() {
   const { isRtl } = useTranslation();
   const { data: trends } = useQuery<DashboardTrends>({
     queryKey: ["dashboard-trends"],
     queryFn: () => api.getDashboardTrends(),
   });
 
-  const rawTrend = trends?.lectureTrend || EMPTY_TREND;
-  const lectureTrendData = isRtl
-    ? rawTrend.map((item) => ({ ...item, m: AR_WEEK_MAP[item.m] || item.m }))
-    : rawTrend;
+  const lectureTrendData = useMemo(() => {
+    const rawTrend = trends?.lectureTrend || EMPTY_TREND;
+    return isRtl
+      ? rawTrend.map((item) => ({ ...item, m: AR_WEEK_MAP[item.m] || item.m }))
+      : rawTrend;
+  }, [trends?.lectureTrend, isRtl]);
 
   return (
     <GlassCard className="p-5" dir={isRtl ? "rtl" : "ltr"}>
@@ -218,4 +225,4 @@ export function LectureAnalytics() {
       </div>
     </GlassCard>
   );
-}
+});

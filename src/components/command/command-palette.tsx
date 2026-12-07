@@ -161,18 +161,18 @@ export function CommandPalette() {
         <CommandGroup heading="Color Theme">
           <CommandItem
             onSelect={() => {
-              setTheme("black-gold");
+              setTheme("sky-blue");
               setOpen(false);
             }}
           >
             <span
               data-theme-swatch="true"
               className="h-3.5 w-3.5 rounded-full border-2"
-              style={{ backgroundColor: "#D4AF37", borderColor: "#070709" }}
+              style={{ backgroundColor: "#079FBE", borderColor: "#078AA8" }}
             />
-            <span>Black &amp; Gold</span>
-            {theme === "black-gold" && (
-              <span className="ml-auto text-xs text-primary font-medium">Active</span>
+            <span>White &amp; Cyan</span>
+            {theme === "sky-blue" && (
+              <span className="ms-auto text-xs text-primary font-medium">Active</span>
             )}
           </CommandItem>
           <CommandItem
@@ -184,27 +184,11 @@ export function CommandPalette() {
             <span
               data-theme-swatch="true"
               className="h-3.5 w-3.5 rounded-full border-2"
-              style={{ backgroundColor: "#FFFFFF", borderColor: "#111111" }}
+              style={{ backgroundColor: "#FFFFFF", borderColor: "#079FBE" }}
             />
             <span>Pure White</span>
             {theme === "pure-white" && (
-              <span className="ml-auto text-xs text-primary font-medium">Active</span>
-            )}
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              setTheme("sky-blue");
-              setOpen(false);
-            }}
-          >
-            <span
-              data-theme-swatch="true"
-              className="h-3.5 w-3.5 rounded-full border-2"
-              style={{ backgroundColor: "#0284C7", borderColor: "#BAE6FD" }}
-            />
-            <span>Sky Blue</span>
-            {theme === "sky-blue" && (
-              <span className="ml-auto text-xs text-primary font-medium">Active</span>
+              <span className="ms-auto text-xs text-primary font-medium">Active</span>
             )}
           </CommandItem>
         </CommandGroup>

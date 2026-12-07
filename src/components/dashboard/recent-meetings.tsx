@@ -71,19 +71,19 @@ export function RecentMeetings() {
 
             return (
               <li key={m.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
-                <div className="group flex items-center gap-3">
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border/60 bg-background/60 text-primary">
+                <div className="group flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#A9DDE8] bg-[#E5F6FA] text-[#079FBE]">
                     <Video className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <Link
                       to="/transcript"
                       search={{ id: m.id }}
-                      className="block truncate text-sm font-medium text-foreground hover:text-primary transition-colors"
+                      className="block truncate text-sm font-semibold text-foreground hover:text-primary transition-colors"
                     >
                       {m.title}
                     </Link>
-                    <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                       <span>{m.hostName}</span>
                       <span>·</span>
                       <span>{m.date}</span>
@@ -98,8 +98,8 @@ export function RecentMeetings() {
                     variant="secondary"
                     className={
                       m.status === "Completed"
-                        ? "border-success/30 bg-success/10 text-success"
-                        : "border-warning/30 bg-warning/10 text-warning"
+                        ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
+                        : "border-border bg-[#F5FAFC] text-[#667783]"
                     }
                   >
                     {m.status}
@@ -111,7 +111,7 @@ export function RecentMeetings() {
                     <Link
                       to="/transcript"
                       search={{ id: m.id }}
-                      className="inline-flex h-7 items-center rounded-md border border-primary/35 bg-primary/10 px-2 text-[11px] font-semibold text-primary hover:bg-primary/20 transition-colors"
+                      className="inline-flex h-8 sm:h-7 items-center rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2.5 text-[11px] font-semibold text-[#078AA8] hover:bg-[#D7F1F7] transition-colors"
                     >
                       {isArabic ? "فتح" : "Open"}
                     </Link>
@@ -120,9 +120,9 @@ export function RecentMeetings() {
                         size="sm"
                         variant="outline"
                         onClick={() => setExpandedId(isExpanded ? "__NONE__" : m.id)}
-                        className="h-7 px-2 text-[11px] gap-1 border-[#D4AF37]/35 text-[#F5D77F] hover:bg-[#D4AF37]/15 cursor-pointer"
+                        className="h-8 sm:h-7 px-2 text-[11px] gap-1 border-border bg-white text-[#17212B] hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#078AA8] cursor-pointer"
                       >
-                        <FileText className="h-3 w-3 text-[#D4AF37]" />
+                        <FileText className="h-3 w-3 text-[#079FBE]" />
                         <span>{isArabic ? "النص المستخرج" : "Transcript"}</span>
                         {isExpanded ? (
                           <ChevronUp className="h-3 w-3" />
@@ -135,10 +135,10 @@ export function RecentMeetings() {
                 </div>
 
                 {fullTranscript && isExpanded && (
-                  <div className="rounded-xl border border-[#D4AF37]/30 bg-zinc-950/85 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-[#F5D77F] flex items-center gap-1.5">
-                        <FileText className="h-3.5 w-3.5 text-[#D4AF37]" />
+                  <div className="rounded-xl border border-border bg-[#F5FAFC] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#078AA8] flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5 text-[#079FBE]" />
                         {isArabic
                           ? "النص الكامل المستخرج من الملف الصوتي:"
                           : "Extracted Audio Transcript:"}
@@ -147,25 +147,25 @@ export function RecentMeetings() {
                         <button
                           type="button"
                           onClick={() => handleCopy(m.id, fullTranscript)}
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-300 hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#667783] hover:border-[#A9DDE8] hover:text-[#079FBE] cursor-pointer"
                         >
                           {copiedId === m.id ? (
-                            <Check className="h-3 w-3 text-emerald-400" />
+                            <Check className="h-3 w-3 text-[#079FBE]" />
                           ) : (
-                            <Copy className="h-3 w-3 text-[#D4AF37]" />
+                            <Copy className="h-3 w-3 text-[#079FBE]" />
                           )}
                           <span>{isArabic ? "نسخ النص" : "Copy"}</span>
                         </button>
                         <Link
                           to="/transcript"
                           search={{ id: m.id }}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#FFF3B0] hover:bg-[#D4AF37]/25"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2 py-0.5 text-[10.5px] font-semibold text-[#078AA8] hover:bg-[#D7F1F7]"
                         >
                           <span>{isArabic ? "صفحة التفريغ الكامل" : "Full Page"}</span>
                         </Link>
                       </div>
                     </div>
-                    <p className="max-h-36 overflow-y-auto text-xs leading-relaxed text-zinc-200 whitespace-pre-line select-text">
+                    <p className="max-h-36 overflow-y-auto text-xs leading-relaxed text-[#17212B] whitespace-pre-line select-text">
                       {fullTranscript}
                     </p>
                   </div>

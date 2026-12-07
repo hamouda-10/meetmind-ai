@@ -117,9 +117,9 @@ export function PerformanceMonitor() {
       <button
         onClick={() => setMinimized(false)}
         title="Open Performance HUD"
-        className="fixed bottom-3 left-3 z-50 flex items-center gap-1.5 rounded-full border border-primary/40 bg-[#0c0c10]/95 px-2.5 py-1 text-[11px] font-mono text-primary shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95"
+        className="fixed bottom-3 start-3 z-40 hidden md:flex items-center gap-1.5 rounded-full border border-[#A9DDE8] bg-white px-2.5 py-1 text-[11px] font-mono text-[#078AA8] shadow-sm transition-colors hover:bg-[#F0FAFC] cursor-pointer"
       >
-        <Zap className="h-3 w-3 text-primary animate-pulse" />
+        <Zap className="h-3 w-3 text-[#079FBE]" />
         <span>{stats.ttfb ? `${stats.ttfb}ms` : "Fast"}</span>
       </button>
     );
@@ -127,14 +127,14 @@ export function PerformanceMonitor() {
 
   const badgeColor = (val: number | null, good: number, ok: number) => {
     if (val === null) return "text-muted-foreground";
-    if (val <= good) return "text-emerald-400";
-    if (val <= ok) return "text-amber-400";
-    return "text-rose-400";
+    if (val <= good) return "text-[#079FBE]";
+    if (val <= ok) return "text-[#078AA8]";
+    return "text-destructive";
   };
 
   return (
-    <div className="fixed bottom-3 left-3 z-50 flex flex-col items-start gap-1 font-mono text-[11px] select-none">
-      <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-[#0c0c10]/95 px-3 py-1.5 text-foreground shadow-2xl backdrop-blur-md">
+    <div className="fixed bottom-3 start-3 z-40 hidden md:flex flex-col items-start gap-1 font-mono text-[11px] select-none">
+      <div className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-1.5 text-foreground shadow-md">
         <div className="flex items-center gap-1.5 font-semibold text-primary">
           <Zap className="h-3.5 w-3.5 fill-primary/30" />
           <span>SPEED</span>
@@ -184,13 +184,13 @@ export function PerformanceMonitor() {
       </div>
 
       {isOpen && (
-        <div className="w-72 rounded-xl border border-primary/20 bg-[#0a0a0e]/95 p-3 text-foreground shadow-2xl backdrop-blur-xl animate-in fade-in-50 slide-in-from-bottom-2">
-          <div className="flex items-center justify-between pb-2 border-b border-border/50">
-            <span className="font-semibold text-primary flex items-center gap-1.5 text-xs">
+        <div className="w-72 rounded-xl border border-border bg-white p-3 text-foreground shadow-lg">
+          <div className="flex items-center justify-between pb-2 border-b border-border">
+            <span className="font-semibold text-[#079FBE] flex items-center gap-1.5 text-xs">
               <Activity className="h-3.5 w-3.5" />
               Runtime Diagnostics
             </span>
-            <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded">
+            <span className="text-[10px] text-[#078AA8] font-bold bg-[#E5F6FA] px-1.5 py-0.5 rounded">
               OPTIMIZED
             </span>
           </div>

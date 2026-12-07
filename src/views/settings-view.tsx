@@ -230,7 +230,7 @@ export default function SettingsView() {
               <div className="space-y-4">
                 <div className="space-y-2.5">
                   <Label>{isRtl ? "ألوان المنصة" : "Color Theme"}</Label>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {THEME_OPTIONS.map((opt) => {
                       const isActive = resolvedTheme === opt.id;
                       return (
@@ -523,10 +523,10 @@ export default function SettingsView() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-3">
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-semibold text-amber-400 flex items-center gap-1.5">
+                    <div className="text-sm font-semibold text-destructive flex items-center gap-1.5">
                       <AlertTriangle className="h-4 w-4" />
                       <span>{isRtl ? "حذف كافة التسجيلات" : "Delete All Recordings"}</span>
                     </div>
@@ -540,7 +540,7 @@ export default function SettingsView() {
                     variant="outline"
                     size="sm"
                     onClick={() => setDeleteRecordingsOpen(true)}
-                    className="border-amber-500/40 text-amber-400 hover:bg-amber-500/10 cursor-pointer gap-1.5 text-xs font-semibold shrink-0"
+                    className="border-destructive/35 text-destructive hover:bg-destructive/10 cursor-pointer gap-1.5 text-xs font-semibold shrink-0"
                   >
                     <AlertTriangle className="h-3.5 w-3.5" />
                     <span>{isRtl ? "حذف كافة التسجيلات" : "Delete All Recordings"}</span>
@@ -611,7 +611,7 @@ export default function SettingsView() {
       <AlertDialog open={deleteRecordingsOpen} onOpenChange={setDeleteRecordingsOpen}>
         <AlertDialogContent dir={isRtl ? "rtl" : "ltr"}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-amber-400">
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-5 w-5" />
               <span>
                 {isRtl

@@ -14,16 +14,13 @@ export function NotificationsButton() {
   return (
     <button
       type="button"
-      className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/25 bg-zinc-950/80 text-amber-400 transition-all hover:border-amber-500/50 hover:bg-zinc-900 hover:text-amber-300 cursor-pointer shadow-sm"
+      className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-border bg-card text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE] cursor-pointer"
       aria-label="Notifications"
       onClick={() => setOpen(true)}
     >
       <Bell className="h-4 w-4" />
       {unread > 0 && (
-        <>
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-zinc-950" />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 animate-ping rounded-full bg-amber-400/70" />
-        </>
+        <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-[#079FBE] ring-2 ring-white" />
       )}
     </button>
   );

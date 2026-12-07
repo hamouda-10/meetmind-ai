@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 interface Card3DProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   className?: string;
+  accentBorder?: boolean;
   goldBorder?: boolean;
   glow?: boolean;
   intensity?: number;
@@ -12,11 +13,13 @@ interface Card3DProps extends React.HTMLAttributes<HTMLDivElement> {
 export function Card3D({
   children,
   className = "",
-  goldBorder = true,
+  accentBorder = true,
+  goldBorder,
   glow = true,
-  intensity = 15,
+  intensity = 10,
   ...props
 }: Card3DProps) {
+  const showBorder = goldBorder ?? accentBorder;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [rotateX, setRotateX] = useState(0);
   const [rotateY, setRotateY] = useState(0);
@@ -73,7 +76,7 @@ export function Card3D({
         }}
         className={cn(
           "relative rounded-2xl transition-all duration-300",
-          goldBorder && "gold-card-animated-border",
+          showBorder && "border border-[#DCEBF0] hover:border-[#A9DDE8]",
           className,
         )}
         {...props}

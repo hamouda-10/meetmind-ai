@@ -331,7 +331,7 @@ const GENIE_STREAM_PARTICLES: GenieStreamParticle[] = Array.from({ length: 18 },
   const offsetY = -75 - row * 105 - ((i * 23) % 50);
   const ctrlX = offsetX * 0.35 + (i % 2 === 0 ? 28 : -28);
   const ctrlY = offsetY * 0.65;
-  const colors = ["#FFF8DC", "#FFD700", "#F59E0B", "#38BDF8"];
+  const colors = ["#E5F6FA", "#079FBE", "#078AA8", "#A9DDE8"];
   return {
     id: i,
     offsetX,
@@ -453,7 +453,7 @@ function playGenieSuctionSound() {
   }
 }
 
-function playLaserWhooshSound(isUpwardGold: boolean) {
+function playLaserWhooshSound(isUpwardCyan: boolean) {
   const ctx = getUnlockedAudioCtx();
   if (!ctx || ctx.state !== "running") return;
   try {
@@ -461,8 +461,8 @@ function playLaserWhooshSound(isUpwardGold: boolean) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
-    osc.frequency.setValueAtTime(isUpwardGold ? 480 : 920, now);
-    osc.frequency.exponentialRampToValueAtTime(isUpwardGold ? 1120 : 420, now + 0.38);
+    osc.frequency.setValueAtTime(isUpwardCyan ? 480 : 920, now);
+    osc.frequency.exponentialRampToValueAtTime(isUpwardCyan ? 1120 : 420, now + 0.38);
 
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.035, now + 0.06);
@@ -477,7 +477,7 @@ function playLaserWhooshSound(isUpwardGold: boolean) {
   }
 }
 
-function playFireworkPopAndCrackleSound(isGoldHit: boolean) {
+function playFireworkPopAndCrackleSound(isCyanHit: boolean) {
   const ctx = getUnlockedAudioCtx();
   if (!ctx || ctx.state !== "running") return;
   try {
@@ -487,7 +487,7 @@ function playFireworkPopAndCrackleSound(isGoldHit: boolean) {
     const popOsc = ctx.createOscillator();
     const popGain = ctx.createGain();
     popOsc.type = "triangle";
-    popOsc.frequency.setValueAtTime(isGoldHit ? 260 : 310, now);
+    popOsc.frequency.setValueAtTime(isCyanHit ? 260 : 310, now);
     popOsc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
 
     popGain.gain.setValueAtTime(0.14, now);
@@ -509,7 +509,7 @@ function playFireworkPopAndCrackleSound(isGoldHit: boolean) {
 
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(isGoldHit ? 1450 : 1850, now);
+    filter.frequency.setValueAtTime(isCyanHit ? 1450 : 1850, now);
     filter.Q.setValueAtTime(1.4, now);
 
     const noiseGain = ctx.createGain();
@@ -528,7 +528,7 @@ function playFireworkPopAndCrackleSound(isGoldHit: boolean) {
       const sparkOsc = ctx.createOscillator();
       const sparkGain = ctx.createGain();
       sparkOsc.type = "sine";
-      const baseFreq = isGoldHit ? 1550 + idx * 240 : 1850 + idx * 280;
+      const baseFreq = isCyanHit ? 1550 + idx * 240 : 1850 + idx * 280;
       sparkOsc.frequency.setValueAtTime(baseFreq, tStart);
       sparkOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, tStart + 0.045);
 
@@ -700,8 +700,8 @@ export function FloatingAIAssistant() {
       playGenieUnfoldSound();
       setGeniePhase("opening");
       if (fabEl) {
-        fabEl.setAttribute("data-laser-hit", "gold");
-        setTimeout(() => fabEl.removeAttribute("data-laser-hit"), 600);
+        fabEl.setAttribute("data-laser-hit", "cyan");
+        setTimeout(() => fabEl.removeAttribute("data-laser-hit"), 400);
       }
       const t = window.setTimeout(() => setGeniePhase("idle"), 620);
       return () => clearTimeout(t);
@@ -806,7 +806,7 @@ export function FloatingAIAssistant() {
         });
 
         const targetEl = dir === "fab-to-ask" ? askWrapperEl : fabEl;
-        const hitColor = dir === "fab-to-ask" ? "gold" : "cyan";
+        const hitColor = "cyan";
         if (targetEl) {
           targetEl.setAttribute("data-laser-hit", hitColor);
           hitCleanupTimer = window.setTimeout(() => {
@@ -821,12 +821,9 @@ export function FloatingAIAssistant() {
       }, 1450);
     };
 
-    const initialTimer = window.setTimeout(fireAlternatingLaser, 2400);
-    const interval = window.setInterval(fireAlternatingLaser, 7000);
-
+    // Disable idle periodic laser bursts to keep main thread & GPU idle when chat is closed
+    void fireAlternatingLaser;
     return () => {
-      clearTimeout(initialTimer);
-      clearInterval(interval);
       if (burstTimer) clearTimeout(burstTimer);
       if (clearTimer) clearTimeout(clearTimer);
       if (hitCleanupTimer) clearTimeout(hitCleanupTimer);
@@ -1024,10 +1021,10 @@ export function FloatingAIAssistant() {
     }
   };
 
-  const isGoldDirection = laserEvent?.direction === "fab-to-ask";
-  const palette = isGoldDirection
-    ? (["#FFF8DC", "#FFD700", "#F59E0B"] as const)
-    : (["#E0F2FE", "#38BDF8", "#34D399"] as const);
+  const isCyanPrimary = laserEvent?.direction === "fab-to-ask";
+  const palette = isCyanPrimary
+    ? (["#E5F6FA", "#079FBE", "#078AA8"] as const)
+    : (["#F0FAFC", "#078AA8", "#067F9B"] as const);
   const primaryColor = palette[1];
   const brightColor = palette[0];
 
@@ -1251,9 +1248,9 @@ export function FloatingAIAssistant() {
           >
             <defs>
               <radialGradient id="geniePortalGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#FFF8DC" stopOpacity="0.95" />
-                <stop offset="45%" stopColor="#FFD700" stopOpacity="0.55" />
-                <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
+                <stop offset="0%" stopColor="#E5F6FA" stopOpacity="0.95" />
+                <stop offset="45%" stopColor="#079FBE" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#078AA8" stopOpacity="0" />
               </radialGradient>
             </defs>
 
@@ -1331,107 +1328,45 @@ export function FloatingAIAssistant() {
         )}
       </AnimatePresence>
 
-      {/* Bottom-Right Floating AI Button with Elastic Pulse on Open/Close */}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-40 md:bottom-6 md:right-6">
+      {/* Bottom-End Floating AI Button */}
+      <div className="pointer-events-none fixed bottom-4 end-4 z-40 sm:bottom-5 sm:end-5 md:bottom-6 md:end-6">
         <div className="pointer-events-auto relative flex items-center justify-center">
-          <motion.button
+          <button
             id="floating-ai-fab-btn"
+            type="button"
             aria-label="Ask MeetMind AI"
             onClick={() => setOpen(!open)}
-            animate={
-              geniePhase === "opening"
-                ? { scale: [1, 1.26, 0.9, 1.05, 1], rotate: [0, -14, 12, 0] }
-                : geniePhase === "closing"
-                  ? { scale: [1, 0.84, 1.28, 0.94, 1], rotate: [0, 12, -10, 0] }
-                  : { scale: 1, rotate: 0 }
-            }
-            transition={{ duration: 0.52, ease: "easeOut" }}
-            className="ai-fab-gold-animated-border cursor-pointer select-none"
+            className="flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border-2 border-[#A9DDE8] bg-[#079FBE] text-white shadow-lg transition-all duration-150 hover:bg-[#067F9B] hover:scale-105 active:scale-95 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]"
           >
-            <div className="ai-fab-gold-animated-border-inner">
-              <Sparkles className="h-6 w-6 text-zinc-950 fill-zinc-950" />
-            </div>
-          </motion.button>
+            <Sparkles className="h-6 w-6 text-white" />
+          </button>
         </div>
       </div>
 
-      {/* Genie / Liquid Release & Vacuum Suction AI Chat Window */}
+      {/* Responsive MeetMind Super AI Chat Window */}
       <AnimatePresence mode="wait">
         {open && (
           <motion.div
             key="genie-ai-chat-window"
-            style={{
-              transformOrigin: "calc(100% - 26px) calc(100% + 44px)",
-              willChange: "transform, opacity, filter, border-radius",
-            }}
-            initial={{
-              opacity: 0,
-              scaleX: 0.03,
-              scaleY: 0.015,
-              x: 16,
-              y: 56,
-              skewX: -18,
-              skewY: 11,
-              rotate: 8,
-              borderRadius: "140px",
-              filter: "blur(14px) brightness(1.9)",
-            }}
-            animate={{
-              opacity: [0, 0.82, 1, 1, 1],
-              scaleX: [0.03, 0.44, 1.045, 0.988, 1],
-              scaleY: [0.015, 0.88, 1.03, 0.992, 1],
-              x: [16, 5, -3, 1, 0],
-              y: [56, 14, -7, 1.5, 0],
-              skewX: [-18, -6, 2, -0.4, 0],
-              skewY: [11, 3.5, -1, 0.2, 0],
-              rotate: [8, 2.2, -0.7, 0.15, 0],
-              borderRadius: ["140px", "64px", "22px", "16px", "16px"],
-              filter: [
-                "blur(14px) brightness(1.9)",
-                "blur(4px) brightness(1.3)",
-                "blur(0px) brightness(1.06)",
-                "blur(0px) brightness(1)",
-                "blur(0px) brightness(1)",
-              ],
-            }}
-            exit={{
-              opacity: [1, 0.95, 0.55, 0],
-              scaleX: [1, 1.03, 0.24, 0.015],
-              scaleY: [1, 0.93, 0.44, 0.01],
-              x: [0, -3, 9, 18],
-              y: [0, -5, 24, 58],
-              skewX: [0, 2.5, -14, -22],
-              skewY: [0, -1.5, 8, 15],
-              rotate: [0, -1, 5, 10],
-              borderRadius: ["16px", "28px", "88px", "150px"],
-              filter: [
-                "blur(0px) brightness(1)",
-                "blur(1px) brightness(1.15)",
-                "blur(6px) brightness(1.5)",
-                "blur(16px) brightness(2)",
-              ],
-              transition: {
-                duration: 0.46,
-                ease: [0.32, 0, 0.67, 0],
-              },
-            }}
-            transition={{
-              duration: 0.58,
-              ease: [0.16, 1, 0.3, 1],
-            }}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
             dir={isArabic ? "rtl" : "ltr"}
-            className="fixed bottom-24 right-5 z-40 w-[min(460px,calc(100vw-2rem))] max-h-[610px] flex flex-col overflow-hidden rounded-2xl border border-[#D4AF37]/45 bg-card/95 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.85),0_0_35px_rgba(212,175,55,0.22)] backdrop-blur-2xl md:right-6"
+            className="fixed bottom-20 end-3 sm:bottom-24 sm:end-5 z-40 w-[min(450px,calc(100vw-1.5rem))] max-h-[min(600px,calc(100dvh-6.5rem))] flex flex-col overflow-hidden rounded-2xl border border-[#A9DDE8] bg-white shadow-xl md:end-6"
           >
             {/* Header */}
-            <div className="relative flex items-center justify-between border-b border-border/60 p-3 bg-secondary/40">
-              <div className="flex items-center gap-2.5">
-                <div className="relative grid h-9 w-9 place-items-center rounded-xl gradient-primary text-primary-foreground shadow-sm">
+            <div className="relative flex items-center justify-between gap-2 border-b border-border/60 p-3 bg-secondary/40">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl gradient-primary text-primary-foreground shadow-sm">
                   <Sparkles className="h-4.5 w-4.5" />
                 </div>
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold flex items-center gap-1.5">
-                    <span>{isArabic ? "مساعد MeetMind الذكي الفائق" : "MeetMind Super AI"}</span>
-                    <span className="rounded-full bg-primary/20 px-1.5 py-0.2 text-[9px] font-mono text-primary font-semibold">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold flex items-center gap-1.5 min-w-0">
+                    <span className="truncate">
+                      {isArabic ? "مساعد MeetMind الذكي الفائق" : "MeetMind Super AI"}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-primary/20 px-1.5 py-0.2 text-[9px] font-mono text-primary font-semibold">
                       MeetMind AI
                     </span>
                   </div>
@@ -1443,7 +1378,7 @@ export function FloatingAIAssistant() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1519,10 +1454,10 @@ export function FloatingAIAssistant() {
                   key={messages.length > 40 ? messages.length - 40 + idx : idx}
                   className={`group relative rounded-xl p-3 text-xs leading-relaxed transition-all ${
                     m.role === "user"
-                      ? "bg-primary text-primary-foreground ml-6 shadow-sm"
+                      ? "bg-primary text-primary-foreground ms-6 shadow-sm"
                       : m.error
-                        ? "bg-destructive/10 border border-destructive/40 mr-4 text-foreground"
-                        : "bg-secondary/70 border border-border/60 mr-4 text-foreground"
+                        ? "bg-destructive/10 border border-destructive/40 me-4 text-foreground"
+                        : "bg-secondary/70 border border-border/60 me-4 text-foreground"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">

@@ -1,9 +1,8 @@
+import { memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { motion } from "framer-motion";
-import { ChevronsLeft, Plus, Sparkles } from "lucide-react";
+import { ChevronsLeft, Plus } from "lucide-react";
 import { Logo } from "@/components/common/logo";
-import { WorkspaceSwitcher } from "@/components/sidebar/workspace-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -41,9 +40,14 @@ const routeToI18n: Record<string, keyof Translations> = {
   "/admin": "nav_admin",
 };
 
-export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
+export const AppSidebar = memo(function AppSidebar({
+  variant = "desktop",
+}: {
+  variant?: "desktop" | "mobile";
+}) {
   const collapsed = useUIStore((s) => s.sidebarCollapsed) && variant === "desktop";
   const toggle = useUIStore((s) => s.toggleSidebar);
+  const setMobileOpen = useUIStore((s) => s.setMobileSidebarOpen);
   const setRecordingDialogOpen = useUIStore((s) => s.setRecordingDialogOpen);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
   const { t, isRtl } = useTranslation();
@@ -79,15 +83,15 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
     <TooltipProvider delayDuration={150}>
       <aside
         className={cn(
-          "flex h-full flex-col bg-sidebar/80 backdrop-blur-xl",
-          isRtl ? "border-l border-sidebar-border" : "border-r border-sidebar-border",
-          variant === "desktop" ? (collapsed ? "w-[64px]" : "w-[220px]") : "w-full",
-          "transition-[width] duration-300 ease-out",
+          "flex h-full flex-col bg-sidebar",
+          isRtl ? "border-s border-sidebar-border" : "border-e border-sidebar-border",
+          variant === "desktop" ? (collapsed ? "w-[68px]" : "w-[228px]") : "w-full",
+          "transition-[width] duration-200 ease-out",
         )}
       >
         <div
           className={cn(
-            "relative flex flex-col items-center justify-center border-b border-sidebar-border/30 pb-3.5 pt-4",
+            "relative flex flex-col items-center justify-center border-b border-sidebar-border pb-3.5 pt-4",
             collapsed ? "px-2" : "px-3",
           )}
         >
@@ -95,10 +99,7 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
             <button
               type="button"
               onClick={toggle}
-              className={cn(
-                "absolute top-3.5 grid h-7.5 w-7.5 place-items-center rounded-lg text-zinc-400 hover:bg-sidebar-accent hover:text-foreground transition cursor-pointer z-10",
-                isRtl ? "left-2.5" : "right-2.5",
-              )}
+              className="absolute top-3.5 end-2.5 grid h-8 w-8 place-items-center rounded-lg text-[#667783] hover:bg-[#F0FAFC] hover:text-[#079FBE] transition-colors cursor-pointer z-10"
               aria-label="Toggle sidebar"
               title="Collapse sidebar"
             >
@@ -109,7 +110,8 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
             <button
               type="button"
               onClick={toggle}
-              className="mb-1.5 grid h-7 w-7 place-items-center rounded-md text-zinc-400 hover:bg-sidebar-accent hover:text-foreground transition cursor-pointer"
+              className="mb-1.5 grid h-8 w-8 place-items-center rounded-lg text-[#667783] hover:bg-[#F0FAFC] hover:text-[#079FBE] transition-colors cursor-pointer"
+              aria-label="Expand sidebar"
               title="Expand sidebar"
             >
               <ChevronsLeft className={cn("h-4 w-4", !isRtl && "rotate-180")} />
@@ -120,15 +122,18 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
 
         <div className="px-3 pt-3">
           <Button
-            onClick={() => setRecordingDialogOpen(true)}
+            onClick={() => {
+              if (variant === "mobile") setMobileOpen(false);
+              setRecordingDialogOpen(true);
+            }}
             className={cn(
-              "w-full h-9 gap-2 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow cursor-pointer text-xs sm:text-sm font-extrabold",
+              "w-full h-10 sm:h-9 gap-2 bg-[#079FBE] text-white hover:bg-[#067F9B] cursor-pointer text-xs sm:text-sm font-bold shadow-xs",
               collapsed && "px-0",
             )}
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             {!collapsed && (
-              <span className="text-xs sm:text-sm font-extrabold tracking-wide">
+              <span className="text-xs sm:text-sm font-bold tracking-wide">
                 {t("newRecording")}
               </span>
             )}
@@ -145,11 +150,11 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
               return (
                 <div key={group.key}>
                   {!collapsed && (
-                    <div className="px-2 pb-1.5 pt-0.5 text-[11px] font-black uppercase tracking-wider text-amber-400 drop-shadow-sm">
+                    <div className="px-2.5 pb-1.5 pt-0.5 text-[11px] font-bold uppercase tracking-wider text-[#078AA8]">
                       {groupLabel}
                     </div>
                   )}
-                  <ul className="space-y-1">
+                  <ul className="space-y-0.5">
                     {items.map((item) => {
                       const Icon = item.icon;
                       const active =
@@ -160,31 +165,30 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
                       const linkBody = (
                         <Link
                           to={item.to}
+                          onClick={() => {
+                            if (variant === "mobile") setMobileOpen(false);
+                          }}
                           className={cn(
-                            "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.75 text-[13.5px] font-semibold text-zinc-100 outline-none transition-all",
-                            "hover:bg-zinc-800/80 hover:text-amber-300",
+                            "group relative flex min-h-[40px] sm:min-h-[36px] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-[#17212B] outline-none transition-colors",
+                            "hover:bg-[#F0FAFC] hover:text-[#078AA8]",
                             "focus-visible:ring-2 focus-visible:ring-ring/60",
                             active &&
-                              "bg-amber-500/15 text-amber-300 font-extrabold border border-amber-500/30 shadow-sm",
+                              "bg-[#E5F6FA] text-[#078AA8] font-semibold border border-[#A9DDE8]",
                             collapsed && "justify-center px-0",
                           )}
                         >
                           {active && (
-                            <motion.span
-                              layoutId="sidebar-active"
-                              className={cn(
-                                "absolute inset-y-1 w-[3.5px] rounded-full gradient-primary shadow-[0_0_8px_#f59e0b]",
-                                isRtl ? "right-0" : "left-0",
-                              )}
-                              transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                            <span
+                              className="absolute inset-y-1.5 start-0 w-[3px] rounded-full bg-[#079FBE]"
+                              aria-hidden="true"
                             />
                           )}
                           <Icon
                             className={cn(
-                              "h-[19px] w-[19px] shrink-0 transition-colors",
+                              "h-[18px] w-[18px] shrink-0 transition-colors",
                               active
-                                ? "text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.6)]"
-                                : "text-zinc-300 group-hover:text-amber-300",
+                                ? "text-[#079FBE]"
+                                : "text-[#667783] group-hover:text-[#079FBE]",
                             )}
                           />
                           {!collapsed && (
@@ -194,10 +198,9 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
                                 <Badge
                                   variant="secondary"
                                   className={cn(
-                                    "h-5 px-2 rounded-full border border-amber-500/40 bg-zinc-900/90 text-[10.5px] font-black text-amber-300 shadow-sm",
-                                    isRtl ? "mr-auto" : "ml-auto",
+                                    "ms-auto h-5 px-2 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] text-[10.5px] font-bold text-[#078AA8]",
                                     typeof badge === "string" &&
-                                      "gradient-primary text-primary-foreground border-transparent",
+                                      "bg-[#079FBE] text-white border-transparent",
                                   )}
                                 >
                                   {badge}
@@ -239,4 +242,4 @@ export function AppSidebar({ variant = "desktop" }: { variant?: "desktop" | "mob
       </aside>
     </TooltipProvider>
   );
-}
+});

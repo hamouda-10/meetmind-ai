@@ -107,7 +107,7 @@ export const AudioOrb3D = memo(function AudioOrb3D({
 
     // 2. Scene, Fog & True Perspective Camera
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x09090b, 0.095);
+    scene.fog = new THREE.FogExp2(0xffffff, 0.08);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     camera.position.set(0, 0.15, 5.25);
@@ -131,10 +131,12 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, lightweight ? 1.25 : 1.75),
     );
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
 
     container.innerHTML = "";
     const canvasEl = renderer.domElement;
+    canvasEl.style.position = "absolute";
+    canvasEl.style.inset = "0";
     canvasEl.style.display = "block";
     canvasEl.style.width = "100%";
     canvasEl.style.height = "100%";
@@ -146,7 +148,7 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     };
     canvasEl.addEventListener("webglcontextlost", handleContextLost, false);
 
-    // 4. Studio Environment Map for Authentic Metallic Gold PBR Reflections
+    // 4. Studio Environment Map for Clean Cyan PBR Reflections
     let envTexture: THREE.Texture | null = null;
     try {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -157,15 +159,15 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       // Fallback to point lights if PMREM fails
     }
 
-    // 5. Balanced 3-Point Warm/Cool Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xfff4d2, 0x12100b, 1.4);
+    // 5. Balanced Clean Cyan Studio Lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe5f6fa, 1.5);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffdf80, 2.8);
+    const keyLight = new THREE.DirectionalLight(0xa9dde8, 2.4);
     keyLight.position.set(3.5, 4.0, 4.0);
     scene.add(keyLight);
 
-    const rimLight = new THREE.PointLight(0xd4af37, 3.6, 14);
+    const rimLight = new THREE.PointLight(0x079fbe, 3.2, 14);
     rimLight.position.set(-3.0, -2.2, -2.5);
     scene.add(rimLight);
 
@@ -177,11 +179,11 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     const coreSegments = lightweight ? 28 : 40;
     const coreGeo = new THREE.SphereGeometry(0.62, coreSegments, coreSegments);
     const coreMat = new THREE.MeshStandardMaterial({
-      color: 0x1c1608,
-      emissive: 0xd4af37,
-      emissiveIntensity: 0.42,
-      metalness: 0.92,
-      roughness: 0.18,
+      color: 0x078aa8,
+      emissive: 0x079fbe,
+      emissiveIntensity: 0.35,
+      metalness: 0.72,
+      roughness: 0.22,
       wireframe: stateRef.current.wireframeMode,
     });
     const coreMesh = new THREE.Mesh(coreGeo, coreMat);
@@ -191,38 +193,38 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     const coreOrigPos = new Float32Array(corePosAttr.array.length);
     coreOrigPos.set(corePosAttr.array as ArrayLike<number>);
 
-    // Part B: Geodesic Faceted Gold Cage
+    // Part B: Geodesic Faceted Cyan Cage
     const latticeGeo = new THREE.IcosahedronGeometry(0.88, lightweight ? 1 : 2);
     const latticeMat = new THREE.MeshStandardMaterial({
-      color: 0xf3cf65,
+      color: 0x079fbe,
       wireframe: true,
       transparent: true,
       opacity: 0.34,
-      metalness: 0.9,
-      roughness: 0.15,
-      emissive: 0x9a7b1c,
+      metalness: 0.7,
+      roughness: 0.2,
+      emissive: 0x078aa8,
       emissiveIntensity: 0.22,
     });
     const latticeMesh = new THREE.Mesh(latticeGeo, latticeMat);
     orbGroup.add(latticeMesh);
 
-    // Part C: 4 Synchronized Atomic Orbital Gimbal Rings (Varying Roughness/Metalness & Inclinations)
+    // Part C: Synchronized Orbital Gimbal Rings
     const tubularSegments = lightweight ? 64 : 96;
 
     const ringMatPrimary = new THREE.MeshStandardMaterial({
-      color: 0xd4af37,
-      metalness: 0.96,
-      roughness: 0.12,
-      emissive: 0xb8860b,
-      emissiveIntensity: 0.32,
+      color: 0x079fbe,
+      metalness: 0.78,
+      roughness: 0.16,
+      emissive: 0x078aa8,
+      emissiveIntensity: 0.28,
     });
 
     const ringMatSecondary = new THREE.MeshStandardMaterial({
-      color: 0xffe58f,
-      metalness: 0.88,
-      roughness: 0.38,
-      emissive: 0xd4af37,
-      emissiveIntensity: 0.25,
+      color: 0xa9dde8,
+      metalness: 0.65,
+      roughness: 0.3,
+      emissive: 0x079fbe,
+      emissiveIntensity: 0.2,
     });
 
     // Ring 1: Inner high-speed inclined atomic orbit
@@ -243,7 +245,7 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     ring3.rotation.set(Math.PI / 5, -Math.PI / 4, Math.PI / 3);
     orbGroup.add(ring3);
 
-    // Part C-2: 3 Multi-Layer 3D Harmonic Soundwave Ribbons (Deforming 3D Gold Wave Layers)
+    // Part C-2: 3 Multi-Layer 3D Harmonic Soundwave Ribbons
     const wavePointsCount = lightweight ? 72 : 108;
     const waveBaseAngles = new Float32Array(wavePointsCount);
     for (let i = 0; i < wavePointsCount; i++) {
@@ -278,18 +280,18 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       return { geo, mat, loop, radius };
     };
 
-    const waveLayer1 = createWaveLayer(1.56, 0xfff3b0, 0.88, Math.PI / 2.35, 0.12);
-    const waveLayer2 = createWaveLayer(1.72, 0xd4af37, 0.65, -Math.PI / 2.6, -0.28);
-    const waveLayer3 = createWaveLayer(1.86, 0xb8860b, 0.48, Math.PI / 3.1, 0.42);
+    const waveLayer1 = createWaveLayer(1.56, 0x079fbe, 0.88, Math.PI / 2.35, 0.12);
+    const waveLayer2 = createWaveLayer(1.72, 0x078aa8, 0.65, -Math.PI / 2.6, -0.28);
+    const waveLayer3 = createWaveLayer(1.86, 0xa9dde8, 0.55, Math.PI / 3.1, 0.42);
 
-    // Part D: Orbital Electron Nodes on the Rings (4 small golden spheres)
+    // Part D: Orbital Electron Nodes on the Rings
     const nodeGeo = new THREE.SphereGeometry(0.042, 12, 12);
     const nodeMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0xffd700,
-      emissiveIntensity: 1.2,
-      metalness: 0.5,
-      roughness: 0.1,
+      emissive: 0x079fbe,
+      emissiveIntensity: 1.0,
+      metalness: 0.4,
+      roughness: 0.15,
     });
     const orbitalNode1 = new THREE.Mesh(nodeGeo, nodeMat);
     orbitalNode1.position.set(1.12, 0, 0);
@@ -303,9 +305,9 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     orbitalNode3.position.set(-1.44, 0, 0);
     ring3.add(orbitalNode3);
 
-    // 7. Subtle Background Golden Dust Particles (Responsive Count)
+    // 7. Subtle Background Cyan Dust Particles (Responsive Count)
     const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 768;
-    const particleCount = lightweight || isMobileViewport ? 55 : 135;
+    const particleCount = lightweight || isMobileViewport ? 48 : 110;
     const particleGeo = new THREE.BufferGeometry();
     const particlePositions = new Float32Array(particleCount * 3);
 
@@ -321,11 +323,10 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     particleGeo.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
 
     const particleMat = new THREE.PointsMaterial({
-      color: 0xffe484,
-      size: 0.038,
+      color: 0x079fbe,
+      size: 0.036,
       transparent: true,
-      opacity: 0.68,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.52,
       depthWrite: false,
     });
 
@@ -416,60 +417,42 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     const applyScenePalette = (themeId: string) => {
       if (appliedTheme === themeId) return;
       appliedTheme = themeId;
-      if (themeId === "sky-blue") {
-        (scene.fog as THREE.FogExp2).color.setHex(0xf4faff);
+      if (themeId === "pure-white") {
+        (scene.fog as THREE.FogExp2).color.setHex(0xffffff);
         hemiLight.color.setHex(0xffffff);
-        hemiLight.groundColor.setHex(0xeaf6ff);
-        keyLight.color.setHex(0x38bdf8);
-        rimLight.color.setHex(0x0284c7);
-        coreMat.color.setHex(0x0369a1);
-        latticeMat.color.setHex(0x0284c7);
-        latticeMat.emissive.setHex(0x38bdf8);
-        ringMatPrimary.color.setHex(0x0284c7);
-        ringMatPrimary.emissive.setHex(0x0369a1);
-        ringMatSecondary.color.setHex(0x06b6d4);
-        ringMatSecondary.emissive.setHex(0x38bdf8);
-        waveLayer1.mat.color.setHex(0x0284c7);
-        waveLayer2.mat.color.setHex(0x38bdf8);
-        waveLayer3.mat.color.setHex(0x06b6d4);
-        nodeMat.emissive.setHex(0x0284c7);
-        particleMat.color.setHex(0x0284c7);
-      } else if (themeId === "pure-white") {
-        (scene.fog as THREE.FogExp2).color.setHex(0xf7f8fa);
-        hemiLight.color.setHex(0xffffff);
-        hemiLight.groundColor.setHex(0xd1d5db);
-        keyLight.color.setHex(0xffffff);
-        rimLight.color.setHex(0x374151);
-        coreMat.color.setHex(0x111111);
-        latticeMat.color.setHex(0x374151);
-        latticeMat.emissive.setHex(0x111111);
-        ringMatPrimary.color.setHex(0x111111);
-        ringMatPrimary.emissive.setHex(0x1f2937);
-        ringMatSecondary.color.setHex(0x4b5563);
-        ringMatSecondary.emissive.setHex(0x374151);
-        waveLayer1.mat.color.setHex(0x111111);
-        waveLayer2.mat.color.setHex(0x4b5563);
-        waveLayer3.mat.color.setHex(0x6b7280);
-        nodeMat.emissive.setHex(0x111111);
-        particleMat.color.setHex(0x4b5563);
+        hemiLight.groundColor.setHex(0xf5fafc);
+        keyLight.color.setHex(0xd7f1f7);
+        rimLight.color.setHex(0x078aa8);
+        coreMat.color.setHex(0x17212b);
+        latticeMat.color.setHex(0x667783);
+        latticeMat.emissive.setHex(0x078aa8);
+        ringMatPrimary.color.setHex(0x17212b);
+        ringMatPrimary.emissive.setHex(0x078aa8);
+        ringMatSecondary.color.setHex(0x079fbe);
+        ringMatSecondary.emissive.setHex(0xa9dde8);
+        waveLayer1.mat.color.setHex(0x17212b);
+        waveLayer2.mat.color.setHex(0x079fbe);
+        waveLayer3.mat.color.setHex(0x667783);
+        nodeMat.emissive.setHex(0x079fbe);
+        particleMat.color.setHex(0x078aa8);
       } else {
-        (scene.fog as THREE.FogExp2).color.setHex(0x09090b);
-        hemiLight.color.setHex(0xfff4d2);
-        hemiLight.groundColor.setHex(0x12100b);
-        keyLight.color.setHex(0xffdf80);
-        rimLight.color.setHex(0xd4af37);
-        coreMat.color.setHex(0x1c1608);
-        latticeMat.color.setHex(0xf3cf65);
-        latticeMat.emissive.setHex(0x9a7b1c);
-        ringMatPrimary.color.setHex(0xd4af37);
-        ringMatPrimary.emissive.setHex(0xb8860b);
-        ringMatSecondary.color.setHex(0xffe58f);
-        ringMatSecondary.emissive.setHex(0xd4af37);
-        waveLayer1.mat.color.setHex(0xfff3b0);
-        waveLayer2.mat.color.setHex(0xd4af37);
-        waveLayer3.mat.color.setHex(0xb8860b);
-        nodeMat.emissive.setHex(0xffd700);
-        particleMat.color.setHex(0xffe484);
+        (scene.fog as THREE.FogExp2).color.setHex(0xffffff);
+        hemiLight.color.setHex(0xffffff);
+        hemiLight.groundColor.setHex(0xe5f6fa);
+        keyLight.color.setHex(0xa9dde8);
+        rimLight.color.setHex(0x079fbe);
+        coreMat.color.setHex(0x078aa8);
+        latticeMat.color.setHex(0x079fbe);
+        latticeMat.emissive.setHex(0x067f9b);
+        ringMatPrimary.color.setHex(0x079fbe);
+        ringMatPrimary.emissive.setHex(0x078aa8);
+        ringMatSecondary.color.setHex(0x067f9b);
+        ringMatSecondary.emissive.setHex(0xa9dde8);
+        waveLayer1.mat.color.setHex(0x079fbe);
+        waveLayer2.mat.color.setHex(0x078aa8);
+        waveLayer3.mat.color.setHex(0xa9dde8);
+        nodeMat.emissive.setHex(0x079fbe);
+        particleMat.color.setHex(0x079fbe);
       }
     };
     applyScenePalette(stateRef.current.theme);
@@ -604,14 +587,10 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       // Subtle emissive intensity modulation
       coreMat.emissiveIntensity = 0.34 + smoothedEnergy * 0.55 + Math.sin(elapsed * 2.2) * 0.08;
 
-      if (curTheme === "sky-blue") {
-        _tempColor.setHex(isProcessingStage ? 0x06b6d4 : 0x0284c7);
-      } else if (curTheme === "pure-white") {
-        _tempColor.setHex(0x374151);
-      } else if (isProcessingStage) {
-        _tempColor.setHex(0xf59e0b);
+      if (curTheme === "pure-white") {
+        _tempColor.setHex(isProcessingStage ? 0x079fbe : 0x078aa8);
       } else {
-        _tempColor.setHex(0xd4af37);
+        _tempColor.setHex(isProcessingStage ? 0x067f9b : 0x079fbe);
       }
       coreMat.emissive.copy(_tempColor);
 
@@ -636,17 +615,22 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       frameId = requestAnimationFrame(tick);
     }
 
-    // 11. ResizeObserver
+    // 11. ResizeObserver (deferred to rAF & updateStyle=false to prevent ResizeObserver loop or horizontal overflow)
+    let resizeRafId = 0;
     const handleResize = () => {
-      if (!container || disposed) return;
-      const w = Math.max(160, container.clientWidth);
-      const h = Math.max(110, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      if (prefersReducedMotion) {
-        renderer.render(scene, camera);
-      }
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (!container || disposed) return;
+        const w = Math.max(160, container.clientWidth);
+        const h = Math.max(110, container.clientHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+        if (prefersReducedMotion) {
+          renderer.render(scene, camera);
+        }
+      });
     };
 
     const resizeObserver = new ResizeObserver(handleResize);
@@ -656,6 +640,7 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
       clearTimeout(frameId);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -702,21 +687,17 @@ export const AudioOrb3D = memo(function AudioOrb3D({
     <div
       ref={rootContainerRef}
       suppressHydrationWarning
-      className={`relative rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#0A0A0C] shadow-[0_10px_30px_-10px_rgba(212,175,55,0.22)] flex flex-col justify-between select-none ${className}`}
+      className={`relative rounded-2xl overflow-hidden border border-[#DCEBF0] bg-white shadow-xs flex flex-col justify-between select-none ${className}`}
     >
-      {/* Top Header Bar (Clean Enterprise Layout, Zero Backdrop Blur Over WebGL) */}
-      <div className="relative z-10 flex items-center justify-between px-3.5 pt-2.5 pb-1.5 border-b border-zinc-800/70 bg-[#0D0D10]">
-        <div className="flex items-center gap-2 min-w-0">
-          <Cpu className="h-3.5 w-3.5 text-[#D4AF37] shrink-0" />
-          <div className="truncate">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-zinc-100 tracking-wide truncate">
-                {title}
-              </span>
-              <span className="text-[10px] font-mono text-[#D4AF37]/90">
-                · {isLightweightMode ? "WebGL Lite" : "3D WebGL"}
-              </span>
-            </div>
+      {/* Top Header Bar */}
+      <div className="relative z-10 flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 border-b border-[#DCEBF0] bg-[#F5FAFC]">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <Cpu className="h-3.5 w-3.5 text-[#079FBE] shrink-0" />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-bold text-[#17212B] tracking-wide truncate">{title}</span>
+            <span className="text-[10px] font-mono text-[#078AA8] shrink-0">
+              · {isLightweightMode ? "WebGL Lite" : "3D WebGL"}
+            </span>
           </div>
         </div>
 
@@ -727,8 +708,8 @@ export const AudioOrb3D = memo(function AudioOrb3D({
             onClick={() => setWireframeMode((v) => !v)}
             className={`inline-flex items-center gap-1 h-6 px-2 text-[10px] font-medium rounded-md border transition-colors cursor-pointer ${
               wireframeMode
-                ? "border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]"
-                : "border-zinc-800 bg-zinc-900/90 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                ? "border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
+                : "border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE] hover:border-[#A9DDE8]"
             }`}
             title="Toggle 3D Wireframe Lattice"
           >
@@ -739,10 +720,10 @@ export const AudioOrb3D = memo(function AudioOrb3D({
           <button
             type="button"
             onClick={() => setSpeedMultiplier((s) => (s === 1 ? 1.75 : 1))}
-            className="inline-flex items-center gap-1 h-6 px-2 text-[10px] font-mono font-medium rounded-md border border-zinc-800 bg-zinc-900/90 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 h-6 px-2 text-[10px] font-mono font-medium rounded-md border border-[#DCEBF0] bg-white text-[#667783] hover:text-[#079FBE] hover:border-[#A9DDE8] transition-colors cursor-pointer"
             title="Toggle Orbital Speed"
           >
-            <RotateCw className="h-2.5 w-2.5 text-[#D4AF37]" />
+            <RotateCw className="h-2.5 w-2.5 text-[#079FBE]" />
             <span>{speedMultiplier === 1 ? "1x" : "1.8x"}</span>
           </button>
         </div>
@@ -751,19 +732,19 @@ export const AudioOrb3D = memo(function AudioOrb3D({
       {/* Dedicated Isolated WebGL Canvas Mount Container */}
       <div
         ref={canvasMountRef}
-        className={`relative w-full ${heightClass} cursor-grab active:cursor-grabbing bg-[radial-gradient(circle_at_center,rgba(212,175,55,0.08)_0%,rgba(10,10,12,0)_70%)]`}
+        className={`relative w-full ${heightClass} cursor-grab active:cursor-grabbing bg-[radial-gradient(circle_at_center,rgba(229,246,250,0.75)_0%,rgba(255,255,255,0)_70%)]`}
         title="3D Neural Orbital Visualization — Drag or move pointer to inspect"
       />
 
       {/* Bottom Telemetry Bar */}
-      <div className="relative z-10 px-3.5 py-1.5 bg-[#0D0D10] border-t border-zinc-800/70 flex items-center justify-between text-[10px] text-zinc-400">
-        <span className="font-medium text-zinc-300 truncate">AI Processing Visualization</span>
-        <span className="font-mono text-[#D4AF37] tabular-nums shrink-0">
+      <div className="relative z-10 px-3.5 py-1.5 bg-[#F5FAFC] border-t border-[#DCEBF0] flex items-center justify-between text-[10px] text-[#667783]">
+        <span className="font-medium text-[#17212B] truncate">AI Processing Visualization</span>
+        <span className="font-mono text-[#078AA8] tabular-nums shrink-0">
           {isProcessingActive && audioJobProgress > 0
             ? `${audioSystemMode} · ${audioJobProgress}%`
             : audioSystemMode === "Recording" || audioSystemMode === "Listening"
               ? "Neural Sync · Live"
-              : "Atomic Orbits · 60fps"}
+              : "Atomic Orbits · Smooth"}
         </span>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, memo } from "react";
 import {
   Menu,
   Search,
@@ -24,8 +24,9 @@ import { api, type AiStatusResponse } from "@/lib/api-client";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
-export function Topbar() {
+export const Topbar = memo(function Topbar() {
   const openCommand = useUIStore((s) => s.setCommandOpen);
   const openMobile = useUIStore((s) => s.setMobileSidebarOpen);
   const openAI = useUIStore((s) => s.setAiDockOpen);
@@ -35,7 +36,7 @@ export function Topbar() {
   const logout = useAuthStore((s) => s.logout);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { t, language } = useTranslation();
+  const { t, language, isRtl } = useTranslation();
 
   const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -116,37 +117,34 @@ export function Topbar() {
       ? "محرك الذكاء الاصطناعي المدمج في MeetMind"
       : "MeetMind Built-in AI Engine";
 
-  let recordTitle = "Start New Recording or Upload";
-  if (language === "AR") {
-    recordTitle = "بدء تسجيل صوتي جديد أو رفع ملف";
-  }
+  const recordTitle =
+    language === "AR" ? "بدء تسجيل صوتي جديد أو رفع ملف" : "Start New Recording or Upload";
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-sidebar-border/40 bg-background/85 px-3 backdrop-blur-xl md:px-6 gap-2">
-      {/* LEFT SECTION: Mobile Menu + Quick Action Buttons + AI Status Pill */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-[130px] md:min-w-[210px]">
-        {/* Mobile Menu Button */}
+    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-1.5 sm:gap-2 border-b border-border bg-background/95 px-2.5 sm:px-4 md:px-6">
+      {/* START SECTION: Mobile Menu + Record Audio + AI Status Pill */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
         <button
           type="button"
           onClick={() => openMobile(true)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/25 bg-zinc-950/80 text-amber-400 transition-all hover:border-amber-500/50 hover:bg-zinc-900 hover:text-amber-300 lg:hidden cursor-pointer shadow-sm"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-primary lg:hidden cursor-pointer"
           aria-label="Open sidebar"
         >
           <Menu className="h-5 w-5" />
         </button>
 
-        {/* Quick New Audio Recording / Upload Button */}
         <button
           type="button"
           onClick={() => setRecordingOpen(true)}
-          className="hidden sm:flex h-9 items-center gap-2 rounded-lg border border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-amber-500/20 px-3 text-xs font-bold text-amber-300 transition-all hover:border-amber-400 hover:bg-amber-500/30 hover:shadow-[0_0_15px_rgba(212,175,55,0.3)] cursor-pointer shadow-sm active:scale-95"
+          className="hidden sm:flex h-9 items-center gap-1.5 rounded-lg border border-[#A9DDE8] bg-[#E5F6FA] px-3 text-xs font-semibold text-[#078AA8] transition-colors hover:bg-[#D7F1F7] hover:text-[#067F9B] cursor-pointer"
           title={recordTitle}
         >
-          <Mic className="h-4 w-4 text-amber-400 animate-pulse" />
-          <span>{language === "AR" ? "تسجيل جديد" : "+ Record Audio"}</span>
+          <Mic className="h-4 w-4 text-[#079FBE] shrink-0" />
+          <span className="whitespace-nowrap">
+            {language === "AR" ? "تسجيل جديد" : "+ Record Audio"}
+          </span>
         </button>
 
-        {/* Built-in AI Live Engine Indicator */}
         <button
           type="button"
           onClick={() => {
@@ -154,87 +152,75 @@ export function Topbar() {
             openAI(true);
           }}
           title={aiPillTooltip}
-          className="hidden lg:flex items-center gap-2 rounded-full border border-amber-500/20 bg-zinc-950/80 px-3 py-1 text-[11px] font-semibold text-zinc-300 shadow-inner transition-colors hover:border-amber-400/45 hover:bg-zinc-900 cursor-pointer"
+          className="hidden xl:flex items-center gap-2 rounded-full border border-border bg-[#F5FAFC] px-3 py-1 text-[11px] font-semibold text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#E5F6FA] hover:text-[#078AA8] cursor-pointer"
         >
           {isAiWarming ? (
-            <Loader2 className="h-3 w-3 animate-spin text-amber-400 shrink-0" />
+            <Loader2 className="h-3 w-3 animate-spin text-[#079FBE] shrink-0" />
           ) : (
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#079FBE]" />
           )}
-          <span className="text-amber-300/90 tracking-wide font-mono whitespace-nowrap">
+          <span className="tracking-wide font-mono whitespace-nowrap text-[#078AA8]">
             {aiPillLabel}
           </span>
         </button>
       </div>
 
-      {/* CENTER SECTION: Search Bar Perfectly Centered */}
-      <div className="flex-1 flex justify-center items-center px-1 max-w-xl mx-auto">
-        <div className="search-gold-animated-border w-full">
-          <div className="search-gold-animated-border-inner">
-            <button
-              type="button"
-              onClick={() => openCommand(true)}
-              className="flex h-10 w-full items-center gap-3 rounded-full bg-zinc-950/90 px-4 text-xs sm:text-sm text-muted-foreground transition-all duration-150 hover:text-foreground cursor-pointer select-none"
-            >
-              <Search className="h-4 w-4 shrink-0 text-amber-400" />
-              <span className="truncate font-medium">{t("searchPlaceholder")}</span>
-              <kbd className="ml-auto hidden items-center gap-1 rounded-md border border-amber-500/30 bg-zinc-900/90 px-2 py-0.5 text-[10.5px] font-mono font-medium text-amber-300 md:inline-flex">
-                <CmdIcon className="h-3 w-3" />K
-              </kbd>
-            </button>
-          </div>
-        </div>
+      {/* CENTER SECTION: Responsive Search */}
+      <div className="flex min-w-0 flex-1 items-center justify-center sm:px-2 max-w-md lg:max-w-lg mx-auto">
+        <button
+          type="button"
+          onClick={() => openCommand(true)}
+          aria-label={t("searchPlaceholder")}
+          className="flex h-10 sm:h-9 w-full min-w-0 items-center justify-center sm:justify-start gap-2.5 rounded-full border border-border bg-[#F5FAFC] px-2.5 sm:px-3.5 text-xs sm:text-sm text-muted-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-foreground cursor-pointer select-none"
+        >
+          <Search className="h-4 w-4 shrink-0 text-[#079FBE]" />
+          <span className="hidden min-[420px]:inline truncate font-medium">
+            {t("searchPlaceholder")}
+          </span>
+          <kbd className="ms-auto hidden items-center gap-1 rounded-md border border-border bg-white px-2 py-0.5 text-[10.5px] font-mono font-medium text-[#667783] md:inline-flex shrink-0">
+            <CmdIcon className="h-3 w-3" />K
+          </kbd>
+        </button>
       </div>
 
-      {/* RIGHT SECTION: Quick Action Buttons Side-by-Side */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 justify-end min-w-[130px] md:min-w-[210px]">
-        {/* Ask AI Button (Connected to Bottom-Right AI FAB via Alternating 12s Laser & Firework Pop) */}
-        <div id="topbar-ask-ai-wrapper" className="btn-gold-animated-border">
-          <button
-            id="topbar-ask-ai-btn"
-            type="button"
-            onClick={() => openAI(true)}
-            className="btn-gold-animated-border-inner flex h-9 items-center gap-2 px-2.5 sm:px-3.5 text-xs sm:text-sm font-bold text-[#FFF3B0] transition-all hover:text-white cursor-pointer"
-            title={t("askAi")}
-          >
-            <Sparkles className="h-4 w-4 text-[#D4AF37] animate-pulse" />
-            <span className="hidden md:inline">{t("askAi")}</span>
-          </button>
-        </div>
+      {/* END SECTION: Quick Actions */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 justify-end">
+        <button
+          id="topbar-ask-ai-btn"
+          type="button"
+          onClick={() => openAI(true)}
+          className="flex h-10 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-[#079FBE] px-2.5 sm:px-3.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#067F9B] cursor-pointer shadow-xs"
+          title={t("askAi")}
+          aria-label={t("askAi")}
+        >
+          <Sparkles className="h-4 w-4 shrink-0 text-white" />
+          <span className="hidden md:inline whitespace-nowrap">{t("askAi")}</span>
+        </button>
 
-        {/* Quick Calendar Link */}
         <Link
           to="/calendar"
-          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/25 bg-zinc-950/80 text-amber-400 transition-all hover:border-amber-500/50 hover:bg-zinc-900 hover:text-amber-300 shadow-sm"
+          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE]"
           aria-label="Calendar"
           title={language === "AR" ? "الجدول والتقويم" : "Calendar & Schedule"}
         >
           <Calendar className="h-4 w-4" />
         </Link>
 
-        {/* Notifications Button */}
         <NotificationsButton />
 
-        {/* Theme Switch (Dark / Crisp White & Black Light Mode) */}
         <ThemeToggle />
 
-        {/* Language Switch */}
         <LanguageSwitch />
 
-        {/* Settings Link */}
         <Link
           to="/settings"
-          className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/25 bg-zinc-950/80 text-amber-400 transition-all hover:border-amber-500/50 hover:bg-zinc-900 hover:text-amber-300 shadow-sm"
+          className="hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-[#667783] transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-[#079FBE]"
           aria-label="Settings"
           title="Settings"
         >
           <Settings className="h-4 w-4" />
         </Link>
 
-        {/* Account & Sign Out Menu */}
         {user && (
           <div className="relative" ref={accountMenuRef}>
             <button
@@ -243,16 +229,16 @@ export function Topbar() {
               aria-expanded={accountOpen}
               aria-haspopup="menu"
               aria-label={language === "AR" ? "حساب المستخدم" : "Account menu"}
-              className="flex h-9 items-center gap-2 rounded-lg border border-amber-500/30 bg-zinc-950/85 px-2 text-xs font-semibold text-zinc-100 transition-all hover:border-amber-400/60 hover:bg-zinc-900 cursor-pointer shadow-sm"
+              className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-border bg-card px-1.5 sm:px-2 text-xs font-semibold text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] cursor-pointer"
             >
               <UserAvatar
                 avatarUrl={user.avatarUrl}
                 name={user.name}
                 initials={user.initials}
-                className="h-6 w-6 rounded-md border border-amber-500/40 text-[11px]"
+                className="h-6.5 w-6.5 rounded-md border border-[#A9DDE8] text-[11px]"
               />
               {isGuest && (
-                <span className="hidden xl:inline text-[11px] font-medium text-amber-300/90">
+                <span className="hidden xl:inline text-[11px] font-medium text-[#078AA8]">
                   {language === "AR" ? "ضيف" : "Guest"}
                 </span>
               )}
@@ -261,16 +247,19 @@ export function Topbar() {
             {accountOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-64 rounded-xl border border-amber-500/25 bg-[#0c0c10]/98 p-2 shadow-2xl shadow-black/70 backdrop-blur-xl z-50"
+                className={cn(
+                  "absolute mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-popover p-2 shadow-lg z-50",
+                  isRtl ? "left-0" : "right-0",
+                )}
               >
-                <div className="border-b border-zinc-800/80 px-2.5 py-2">
+                <div className="border-b border-border px-2.5 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-zinc-100">{user.name}</p>
-                    <span className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                    <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+                    <span className="shrink-0 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#078AA8]">
                       {isGuest ? (language === "AR" ? "ضيف" : "Guest") : user.role}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-zinc-400">
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     {isGuest
                       ? language === "AR"
                         ? "جلسة ضيف مؤقتة ومعزولة"
@@ -285,7 +274,7 @@ export function Topbar() {
                       to={"/login" as never}
                       onClick={() => setAccountOpen(false)}
                       role="menuitem"
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/10"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#079FBE] transition-colors hover:bg-[#F0FAFC]"
                     >
                       <LogIn className="h-3.5 w-3.5" />
                       <span>
@@ -299,12 +288,12 @@ export function Topbar() {
                       to="/profile"
                       onClick={() => setAccountOpen(false)}
                       role="menuitem"
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800/80"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-[#F0FAFC]"
                     >
-                      <UserIcon className="h-3.5 w-3.5 text-amber-400" />
+                      <UserIcon className="h-3.5 w-3.5 text-[#079FBE]" />
                       <span>{language === "AR" ? "الملف الشخصي" : "Profile"}</span>
                       {user.emailVerified && (
-                        <ShieldCheck className="ml-auto h-3.5 w-3.5 text-emerald-400" />
+                        <ShieldCheck className="ms-auto h-3.5 w-3.5 text-[#079FBE]" />
                       )}
                     </Link>
                   )}
@@ -314,7 +303,7 @@ export function Topbar() {
                     role="menuitem"
                     disabled={signingOut}
                     onClick={() => void handleSignOut()}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-60 cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-60 cursor-pointer"
                   >
                     <LogOut className="h-3.5 w-3.5" />
                     <span>
@@ -339,4 +328,4 @@ export function Topbar() {
       </div>
     </header>
   );
-}
+});

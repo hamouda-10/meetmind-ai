@@ -171,7 +171,7 @@ function LoginPage() {
           <Link
             to={"/register" as never}
             search={{ email: email.trim() || undefined } as never}
-            className="font-bold text-amber-400 transition-colors hover:text-amber-300 underline-offset-4 hover:underline"
+            className="font-bold text-[#079FBE] transition-colors hover:text-[#067F9B] underline-offset-4 hover:underline"
           >
             {isAr ? "إنشاء حساب" : "Create account"}
           </Link>
@@ -183,9 +183,9 @@ function LoginPage() {
         <div
           role="status"
           aria-live="polite"
-          className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 text-xs leading-relaxed text-amber-200 animate-in fade-in slide-in-from-top-1 duration-200"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#A9DDE8] bg-[#E5F6FA] px-3.5 py-3 text-xs leading-relaxed text-[#17212B]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#079FBE]" />
           <span>{sessionNotice}</span>
         </div>
       )}
@@ -195,18 +195,18 @@ function LoginPage() {
         <div
           role="alert"
           aria-live="assertive"
-          className="mb-5 rounded-xl border border-amber-500/50 bg-gradient-to-br from-amber-950/60 via-zinc-950/90 to-amber-950/40 p-4 text-xs leading-relaxed text-amber-200 shadow-[0_4px_24px_rgba(212,175,55,0.15)] animate-in fade-in slide-in-from-top-2 duration-300"
+          className="mb-5 rounded-xl border border-[#A9DDE8] bg-[#F0FAFC] p-4 text-xs leading-relaxed text-[#17212B]"
         >
           <div className="flex items-start gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E5F6FA] text-[#079FBE] border border-[#A9DDE8]">
               <AlertCircle className="h-4 w-4" />
             </div>
             <div className="flex-1 space-y-2.5">
               <div>
-                <p className="font-bold text-amber-100 text-sm">
+                <p className="font-bold text-[#17212B] text-sm">
                   {isAr ? "الحساب غير موجود" : "Account not found"}
                 </p>
-                <p className="text-zinc-300 text-xs mt-0.5 leading-relaxed">
+                <p className="text-[#667783] text-xs mt-0.5 leading-relaxed">
                   {isAr
                     ? "لم يتم العثور على حساب مسجل بهذا البريد الإلكتروني. يرجى إنشاء حساب جديد أولاً."
                     : "No account was found with this email address. Please create an account first."}
@@ -215,7 +215,7 @@ function LoginPage() {
               <Link
                 to={"/register" as never}
                 search={{ email: email.trim() } as never}
-                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 shadow-[0_4px_16px_rgba(212,175,55,0.4)] transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#079FBE] px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#067F9B] cursor-pointer"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 <span>{isAr ? "إنشاء حساب الآن" : "Create Account"}</span>
@@ -231,10 +231,10 @@ function LoginPage() {
         <div
           role="alert"
           aria-live="assertive"
-          className="mb-5 rounded-xl border border-red-500/40 bg-red-950/60 p-3.5 text-xs leading-relaxed text-red-200 animate-in fade-in slide-in-from-top-1 duration-200"
+          className="mb-5 rounded-xl border border-destructive/35 bg-destructive/5 p-3.5 text-xs leading-relaxed text-destructive"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <p className="font-medium">{errorMessage}</p>
           </div>
         </div>
@@ -245,9 +245,9 @@ function LoginPage() {
         <div className="auth-field-group">
           <label
             htmlFor="login-email"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <Mail className="h-3.5 w-3.5 text-amber-400/80" />
+            <Mail className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "البريد الإلكتروني" : "Email address"}</span>
           </label>
           <input
@@ -273,10 +273,10 @@ function LoginPage() {
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
             placeholder="name@company.com"
-            className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+            className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
           />
           {fieldErrors.email && (
-            <p id="login-email-error" className="mt-1.5 text-xs text-red-400">
+            <p id="login-email-error" className="mt-1.5 text-xs text-destructive">
               {fieldErrors.email}
             </p>
           )}
@@ -286,9 +286,9 @@ function LoginPage() {
         <div className="auth-field-group">
           <label
             htmlFor="login-password"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <Lock className="h-3.5 w-3.5 text-amber-400/80" />
+            <Lock className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "كلمة المرور" : "Password"}</span>
           </label>
           <div className="relative">
@@ -311,7 +311,7 @@ function LoginPage() {
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
               placeholder="••••••••"
-              className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 pe-11 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+              className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 pe-11 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
             />
             <button
               type="button"
@@ -328,13 +328,13 @@ function LoginPage() {
                     ? "إظهار كلمة المرور"
                     : "Show password"
               }
-              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-zinc-400 transition-colors hover:text-amber-300 focus-visible:outline-none focus-visible:text-amber-300 cursor-pointer"
+              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-[#667783] transition-colors hover:text-[#079FBE] focus-visible:outline-none focus-visible:text-[#079FBE] cursor-pointer"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {fieldErrors.password && (
-            <p id="login-password-error" className="mt-1.5 text-xs text-red-400">
+            <p id="login-password-error" className="mt-1.5 text-xs text-destructive">
               {fieldErrors.password}
             </p>
           )}
@@ -342,13 +342,13 @@ function LoginPage() {
 
         {/* Remember me */}
         <div className="flex items-center justify-between pt-0.5">
-          <label className="group inline-flex items-center gap-2.5 text-xs font-medium text-zinc-300 transition-colors hover:text-zinc-100 cursor-pointer select-none">
+          <label className="group inline-flex items-center gap-2.5 text-xs font-medium text-[#667783] transition-colors hover:text-[#17212B] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={rememberMe}
               disabled={isBusy}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 text-amber-400 accent-amber-400 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 cursor-pointer"
+              className="h-4 w-4 rounded border-[#DCEBF0] bg-white text-[#079FBE] accent-[#079FBE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]/40 cursor-pointer"
             />
             <span>{isAr ? "تذكرني على هذا الجهاز" : "Remember me on this device"}</span>
           </label>
@@ -358,7 +358,7 @@ function LoginPage() {
         <button
           type="submit"
           disabled={isBusy}
-          className="auth-btn-primary mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-4 text-sm font-bold text-zinc-950 shadow-[0_8px_30px_-8px_rgba(212,175,55,0.55)] transition-all hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
+          className="auth-btn-primary mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#079FBE] px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#067F9B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]/50 disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
         >
           {submitting === "credentials" ? (
             <>
@@ -376,9 +376,9 @@ function LoginPage() {
         {/* OR Divider */}
         <div className="relative my-4 flex items-center justify-center">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-zinc-800" />
+            <div className="w-full border-t border-[#DCEBF0]" />
           </div>
-          <span className="relative bg-[#0a0a0f] px-3 text-xs uppercase tracking-wider text-zinc-500 font-medium">
+          <span className="relative bg-white px-3 text-xs uppercase tracking-wider text-[#8A9AA5] font-medium">
             {isAr ? "أو" : "or"}
           </span>
         </div>
@@ -388,18 +388,18 @@ function LoginPage() {
           type="button"
           disabled={isBusy}
           onClick={handleGuestLogin}
-          className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 text-sm font-semibold text-amber-200 transition-all hover:border-amber-400/60 hover:bg-amber-500/10 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:opacity-60 cursor-pointer"
+          className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#A9DDE8] bg-[#F0FAFC] px-4 text-sm font-semibold text-[#078AA8] transition-colors hover:border-[#079FBE] hover:bg-[#E5F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]/40 disabled:opacity-60 cursor-pointer"
         >
           {submitting === "guest" ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#079FBE]" />
               <span>{isAr ? "جارٍ الدخول كضيف..." : "Entering guest mode..."}</span>
             </>
           ) : (
             <>
-              <Compass className="h-4 w-4 text-amber-400" />
+              <Compass className="h-4 w-4 text-[#079FBE]" />
               <span>{isAr ? "المتابعة كضيف" : "Continue as Guest"}</span>
-              <Sparkles className="h-3.5 w-3.5 text-amber-400/80" />
+              <Sparkles className="h-3.5 w-3.5 text-[#079FBE]" />
             </>
           )}
         </button>

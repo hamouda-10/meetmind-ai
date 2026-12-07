@@ -79,90 +79,83 @@ export function WelcomeCard() {
 
   return (
     <>
-      <GlassCard className="relative overflow-hidden p-5 sm:p-6 border border-[#D4AF37]/25 bg-gradient-to-br from-zinc-950 via-zinc-900/95 to-zinc-950 shadow-xl">
-        {/* Subtle matte gold ambient accent */}
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(212,175,55,0.07),transparent_55%)]" />
+      <GlassCard className="relative overflow-hidden p-4 sm:p-6 border border-border bg-white shadow-xs">
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse at top left, rgba(229, 246, 250, 0.7), transparent 58%)",
+          }}
+        />
 
-        {/* MAIN HERO GRID: Left Brand/Actions + Central AI Microphone Core + Right Simultaneous Panels */}
+        {/* MAIN HERO GRID: Brand/Actions + Central AI Microphone Core + Simultaneous Panels */}
         <div className="relative grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-5 lg:gap-6">
-          {/* LEFT COLUMN: Ruq'ah Title + Subtitle + Action Buttons */}
+          {/* START COLUMN: Title + Subtitle + Action Buttons */}
           <div className="min-w-0 space-y-3.5 pe-1">
-            {/* Top Status Tag */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3 py-0.5 text-[10.5px] font-bold text-[#F5D77F]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#D4AF37]" />
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] px-3 py-1 text-[10.5px] font-bold text-[#078AA8]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#079FBE]" />
               <span className="font-mono uppercase tracking-wider">
                 {isArabic
                   ? "منظومة معالجة الصوت بالذكاء الاصطناعي"
                   : "AI Speech Intelligence Platform"}
               </span>
-              <span className="text-[#D4AF37]/60">•</span>
-              <span className="text-[10px] text-zinc-300 font-medium">Whisper ASR</span>
+              <span className="text-[#079FBE]/50">•</span>
+              <span className="text-[10px] text-[#667783] font-semibold">Whisper ASR</span>
             </div>
 
-            {/* Main Ruq'ah Headline */}
-            <h1 className="font-ruqaa text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white leading-snug">
+            <h1 className="font-ruqaa text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#17212B] leading-snug">
               {isArabic ? (
                 <>
-                  مرحباً بك في{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3B0] via-[#D4AF37] to-[#B8860B] drop-shadow-sm">
-                    MeetMind AI
-                  </span>
+                  مرحباً بك في <span className="text-[#079FBE]">MeetMind AI</span>
                 </>
               ) : (
                 <>
-                  Welcome to{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3B0] via-[#D4AF37] to-[#B8860B] drop-shadow-sm">
-                    MeetMind AI
-                  </span>
+                  Welcome to <span className="text-[#079FBE]">MeetMind AI</span>
                 </>
               )}
             </h1>
 
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-[#667783] leading-relaxed max-w-xl">
               {isArabic
                 ? "تحويل التسجيلات والمحاضرات الصوتية إلى تفريغ عربي حقيقي دقيق، ملخصات تنفيذية، استخراج القرارات، وتوليد الاختبارات التقييمية تلقائياً."
                 : "Real speech-to-text intelligence for meetings and lectures with automated summaries, action items, and quizzes."}
             </p>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <div className="btn-gold-animated-border">
-                <Button
-                  onClick={() => {
-                    setAudioSystemState("Listening", 0);
-                    setLiveRecorderOpen(true);
-                  }}
-                  className="btn-gold-animated-border-inner px-4 py-1.5 text-xs sm:text-sm font-bold text-amber-300 hover:text-white cursor-pointer gap-1.5 h-8 sm:h-9"
-                >
-                  <Mic className="h-4 w-4 text-[#D4AF37]" />
-                  <span>{isArabic ? "تفريغ حي" : "Live Stream"}</span>
-                </Button>
-              </div>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Button
+                onClick={() => {
+                  setAudioSystemState("Listening", 0);
+                  setLiveRecorderOpen(true);
+                }}
+                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold bg-[#079FBE] text-white hover:bg-[#067F9B] cursor-pointer gap-1.5 shadow-xs"
+              >
+                <Mic className="h-4 w-4 text-white" />
+                <span>{isArabic ? "تفريغ حي" : "Live Stream"}</span>
+              </Button>
 
-              {/* Continuous Animated Gold Glow Around Upload File Button */}
-              <div className="upload-btn-gold-glow">
-                <Button
-                  onClick={() => setDialogOpen(true)}
-                  className="upload-btn-gold-glow-inner px-4 py-1.5 text-xs sm:text-sm font-bold text-[#FFF3B0] hover:text-white cursor-pointer gap-1.5 h-8 sm:h-9 border-0"
-                >
-                  <Upload className="h-4 w-4 text-[#D4AF37] animate-bounce" />
-                  <span>{isArabic ? "رفع ملف" : "Upload File"}</span>
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                onClick={() => setDialogOpen(true)}
+                className="h-10 sm:h-9 px-4 text-xs sm:text-sm font-bold border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8] hover:bg-[#D7F1F7] hover:text-[#067F9B] cursor-pointer gap-1.5"
+              >
+                <Upload className="h-4 w-4 text-[#079FBE]" />
+                <span>{isArabic ? "رفع ملف" : "Upload File"}</span>
+              </Button>
 
               <Link to="/ai-workspace">
                 <Button
                   variant="ghost"
-                  className="text-zinc-300 hover:text-white hover:bg-zinc-800/60 text-xs sm:text-sm font-medium gap-1 cursor-pointer h-8 sm:h-9 px-2.5"
+                  className="text-[#667783] hover:text-[#079FBE] hover:bg-[#F0FAFC] text-xs sm:text-sm font-semibold gap-1 cursor-pointer h-10 sm:h-9 px-3"
                 >
                   <span>{isArabic ? "المساحة" : "Workspace"}</span>
-                  <ArrowRight className="h-4 w-4 text-[#D4AF37]" />
+                  <ArrowRight className="h-4 w-4 text-[#079FBE] rtl:rotate-180" />
                 </Button>
               </Link>
             </div>
           </div>
 
-          {/* CENTRAL HERO ANIMATION: Animated AI Speech-Processing Microphone Core (7 Orbital Rings + Orbiting Particle System) */}
+          {/* CENTRAL HERO VISUAL: AI Speech-Processing Microphone Core */}
           <div className="flex items-center justify-center shrink-0">
             <CentralMicCore
               isArabic={isArabic}
@@ -170,13 +163,12 @@ export function WelcomeCard() {
                 setAudioSystemState("Listening", 0);
                 setLiveRecorderOpen(true);
               }}
-              className="w-full sm:w-52 lg:w-56 h-52 shadow-[0_10px_30px_-10px_rgba(212,175,55,0.2)]"
+              className="w-full max-w-[260px] sm:w-52 lg:w-56 h-52"
             />
           </div>
 
-          {/* TOP-RIGHT TWO SIMULTANEOUS PANELS: AI STUDIO HUB + 3D AI RADAR */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 items-stretch justify-center gap-4 shrink-0 w-full xl:w-auto">
-            {/* PANEL 1: AI Studio Hub — Core AI Tools & Live Pipeline Status */}
+          {/* END TWO SIMULTANEOUS PANELS: AI STUDIO HUB + 3D AI RADAR */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 items-stretch justify-center gap-3.5 sm:gap-4 shrink-0 w-full xl:w-auto">
             <AudioCenterCard
               isArabic={isArabic}
               onStartLiveRecorder={() => {
@@ -184,24 +176,23 @@ export function WelcomeCard() {
                 setLiveRecorderOpen(true);
               }}
               onOpenUpload={() => setDialogOpen(true)}
-              className="w-full sm:w-64 lg:w-68 h-52 shrink-0"
+              className="w-full xl:w-60 2xl:w-64 h-52 shrink-0"
             />
 
-            {/* PANEL 2: 3D AI Radar — Rotating Circular Frames, Glow & Live Tasks/Analytics/Quiz Mastery */}
-            <AIRadar3DCard isArabic={isArabic} className="w-full sm:w-64 lg:w-68 h-52 shrink-0" />
+            <AIRadar3DCard isArabic={isArabic} className="w-full xl:w-60 2xl:w-64 h-52 shrink-0" />
           </div>
         </div>
 
-        {/* BOTTOM SECTION: EXPANDED CAPABILITY BADGES ROW */}
-        <div className="pt-3.5 mt-4 border-t border-zinc-800/60 flex flex-wrap items-center gap-2">
+        {/* BOTTOM SECTION: CAPABILITY BADGES ROW */}
+        <div className="pt-3.5 mt-4 border-t border-border flex flex-wrap items-center gap-2">
           {capabilities.map((item, idx) => {
             const Icon = item.icon;
             return (
               <div
                 key={idx}
-                className="flex items-center gap-1.5 p-1.5 px-2.5 rounded-full bg-zinc-950/80 border border-[#D4AF37]/20 text-zinc-200 text-xs font-semibold hover:border-[#D4AF37]/60 hover:bg-zinc-900 transition-colors shadow-sm cursor-default"
+                className="flex items-center gap-1.5 py-1 px-2.5 rounded-full bg-[#F5FAFC] border border-border text-[#17212B] text-xs font-medium hover:border-[#A9DDE8] hover:bg-[#E5F6FA] transition-colors cursor-default"
               >
-                <Icon className="h-3.5 w-3.5 text-[#D4AF37] shrink-0" />
+                <Icon className="h-3.5 w-3.5 text-[#079FBE] shrink-0" />
                 <span>{item.title}</span>
               </div>
             );

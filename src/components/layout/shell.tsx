@@ -14,14 +14,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const { isRtl } = useTranslation();
 
   return (
-    <div className="relative flex min-h-screen w-full bg-background text-foreground selection:bg-primary/20 selection:text-primary">
-      {/* High-performance pure SVG/CSS ambient background */}
+    <div className="relative flex min-h-screen w-full overflow-x-clip bg-background text-foreground selection:bg-primary/15 selection:text-primary">
       <AmbientBackground />
 
-      {/* Real-time speed & TTFB/FCP/LCP HUD */}
       <PerformanceMonitor />
 
-      <div className="relative z-10 hidden lg:block">
+      <div className="relative z-10 hidden shrink-0 lg:block">
         <div className="sticky top-0 h-screen">
           <AppSidebar />
         </div>
@@ -31,8 +29,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <SheetContent
           side={isRtl ? "right" : "left"}
           className={cn(
-            "w-[220px] bg-sidebar/95 p-0 backdrop-blur-xl border-border/70",
-            isRtl ? "border-l border-sidebar-border" : "border-r border-sidebar-border",
+            "w-[260px] max-w-[85vw] bg-sidebar p-0 border-sidebar-border",
+            isRtl ? "border-s" : "border-e",
           )}
         >
           <AppSidebar variant="mobile" />
@@ -41,8 +39,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+        <main className="flex-1 px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 lg:px-8">
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
         </main>
       </div>
     </div>

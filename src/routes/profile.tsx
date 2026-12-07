@@ -94,27 +94,27 @@ function StatusBadge({ status }: { status: string }) {
   const normalized = status.toLowerCase();
   if (normalized === "completed" || normalized === "ready") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+      <span className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2 py-0.5 text-[11px] font-medium text-[#078AA8]">
         <CheckCircle2 className="h-3 w-3" /> {status}
       </span>
     );
   }
   if (normalized === "processing" || normalized === "queued") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+      <span className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2 py-0.5 text-[11px] font-medium text-[#078AA8]">
         <Loader2 className="h-3 w-3 animate-spin" /> {status}
       </span>
     );
   }
   if (normalized === "failed" || normalized === "cancelled") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-300">
+      <span className="inline-flex items-center gap-1 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
         <AlertCircle className="h-3 w-3" /> {status}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+    <span className="inline-flex items-center gap-1 rounded-md border border-[#DCEBF0] bg-[#F5FAFC] px-2 py-0.5 text-[11px] font-medium text-[#667783]">
       {status}
     </span>
   );
@@ -417,7 +417,7 @@ function ProfilePage() {
           description="Loading your real account profile, recordings, and activity analytics..."
         />
         <GlassCard className="p-12 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-          <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
+          <Loader2 className="h-7 w-7 animate-spin text-[#079FBE]" />
           <p className="text-sm">Fetching your profile data...</p>
         </GlassCard>
       </div>
@@ -487,12 +487,12 @@ function ProfilePage() {
                 size="sm"
                 onClick={() => void handleExportMyData()}
                 disabled={exportingData}
-                className="cursor-pointer border-amber-500/30 hover:border-amber-400/60"
+                className="cursor-pointer border-[#DCEBF0] hover:border-[#A9DDE8]"
               >
                 {exportingData ? (
-                  <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                  <Loader2 className="h-4 w-4 me-1.5 animate-spin" />
                 ) : (
-                  <Download className="h-4 w-4 mr-1.5 text-amber-400" />
+                  <Download className="h-4 w-4 me-1.5 text-[#079FBE]" />
                 )}
                 {isRtl ? "تصدير بياناتي" : "Export My Data"}
               </Button>
@@ -502,7 +502,7 @@ function ProfilePage() {
               size="sm"
               onClick={() => void handleLogout()}
               disabled={signingOut}
-              className="cursor-pointer border-red-500/30 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+              className="cursor-pointer border-destructive/35 text-destructive hover:bg-destructive/10"
             >
               <LogOut className="h-4 w-4 mr-1.5" />
               {isGuest
@@ -519,14 +519,14 @@ function ProfilePage() {
 
       {/* Guest Session Notice */}
       {isGuest && (
-        <GlassCard className="border-amber-500/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <GlassCard className="border-[#A9DDE8] bg-[#E5F6FA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <Shield className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+            <Shield className="h-5 w-5 text-[#079FBE] shrink-0 mt-0.5" />
             <div>
-              <div className="text-sm font-semibold text-amber-200">
+              <div className="text-sm font-semibold text-[#17212B]">
                 {isRtl ? "جلسة ضيف مؤقتة نشطة" : "Temporary Guest Session Active"}
               </div>
-              <p className="text-xs text-amber-100/80 mt-0.5">
+              <p className="text-xs text-[#667783] mt-0.5">
                 {isRtl
                   ? "جلسات الضيوف مؤقتة ومعزولة. سجّل الدخول بالبريد الإلكتروني أو أنشئ حساباً جديداً لحفظ ملفك الشخصي وصورتك والحفاظ على تسجيلاتك دائماً."
                   : "Guest sessions are isolated and temporary. Sign in with your email or register a MeetMind AI account to persist your profile details, upload a profile photo, and keep your recordings permanently."}
@@ -543,8 +543,14 @@ function ProfilePage() {
       )}
 
       {/* Hero Profile Header Card */}
-      <GlassCard className="relative overflow-hidden p-6 md:p-8 border-amber-500/20">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-r from-amber-500/20 via-amber-400/10 to-transparent" />
+      <GlassCard className="relative overflow-hidden p-5 sm:p-6 md:p-8 border-[#DCEBF0]">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-24"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(229, 246, 250, 0.9), rgba(240, 250, 252, 0.4), transparent)",
+          }}
+        />
 
         <div className="relative flex flex-col lg:flex-row gap-6 items-start lg:items-center justify-between">
           {/* Avatar + Primary Identity */}
@@ -554,14 +560,14 @@ function ProfilePage() {
                 <img
                   src={avatarPreviewUrl}
                   alt="New profile photo preview"
-                  className="h-24 w-24 rounded-2xl object-cover ring-4 ring-amber-400/50 shadow-lg"
+                  className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#A9DDE8] shadow-sm"
                 />
               ) : (
                 <UserAvatar
                   avatarUrl={user?.avatarUrl}
                   name={user?.name}
                   initials={user?.initials}
-                  className="h-24 w-24 rounded-2xl ring-4 ring-background shadow-lg text-2xl"
+                  className="h-24 w-24 rounded-2xl ring-4 ring-white shadow-sm text-2xl"
                 />
               )}
 
@@ -580,7 +586,7 @@ function ProfilePage() {
                     disabled={avatarBusy}
                     onClick={() => fileInputRef.current?.click()}
                     title="Upload or replace profile photo"
-                    className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/50 bg-zinc-950 text-amber-300 shadow-lg transition hover:bg-amber-500 hover:text-zinc-950 cursor-pointer disabled:opacity-50"
+                    className="absolute -bottom-2 -end-2 flex h-9 w-9 items-center justify-center rounded-xl border border-[#A9DDE8] bg-white text-[#079FBE] shadow-sm transition-colors hover:bg-[#079FBE] hover:text-white cursor-pointer disabled:opacity-50"
                   >
                     {avatarBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -597,24 +603,24 @@ function ProfilePage() {
                 <h2 className="font-display text-2xl font-bold tracking-tight text-foreground truncate">
                   {user?.name || "MeetMind User"}
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#078AA8]">
                   {isGuest ? "Guest" : user?.role || "Member"}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                  <ShieldCheck className="h-3 w-3" /> {providerLabel}
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#DCEBF0] bg-[#F5FAFC] px-2 py-0.5 text-[11px] font-medium text-[#078AA8]">
+                  <ShieldCheck className="h-3 w-3 text-[#079FBE]" /> {providerLabel}
                 </span>
               </div>
 
               {(user?.jobTitle || user?.department || user?.organization) && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-300">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#667783]">
                   {user?.jobTitle && (
                     <span className="inline-flex items-center gap-1.5">
-                      <Briefcase className="h-3.5 w-3.5 text-amber-400" /> {user.jobTitle}
+                      <Briefcase className="h-3.5 w-3.5 text-[#079FBE]" /> {user.jobTitle}
                     </span>
                   )}
                   {user?.department && (
                     <span className="inline-flex items-center gap-1.5">
-                      <Building2 className="h-3.5 w-3.5 text-amber-400" /> {user.department}
+                      <Building2 className="h-3.5 w-3.5 text-[#079FBE]" /> {user.department}
                     </span>
                   )}
                   {user?.organization && (
@@ -625,19 +631,17 @@ function ProfilePage() {
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5 text-amber-400/80" />
+                  <Mail className="h-3.5 w-3.5 text-[#079FBE]" />
                   {isGuest ? "Temporary guest account" : user?.email}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-amber-400/80" />
+                  <Calendar className="h-3.5 w-3.5 text-[#079FBE]" />
                   Joined {formatDate(user?.createdAt)}
                 </span>
               </div>
 
               {user?.bio && (
-                <p className="text-sm text-zinc-300/90 max-w-2xl pt-1 leading-relaxed">
-                  {user.bio}
-                </p>
+                <p className="text-sm text-[#667783] max-w-2xl pt-1 leading-relaxed">{user.bio}</p>
               )}
 
               {/* Avatar Controls & Preview Confirmation */}
@@ -667,7 +671,7 @@ function ProfilePage() {
                       >
                         <X className="h-3.5 w-3.5 mr-1" /> Cancel
                       </Button>
-                      <span className="text-[11px] text-amber-300/90 truncate max-w-[200px]">
+                      <span className="text-[11px] text-[#078AA8] truncate max-w-[200px]">
                         {pendingAvatarFile.name}
                       </span>
                     </>
@@ -678,9 +682,9 @@ function ProfilePage() {
                         variant="outline"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={avatarBusy}
-                        className="h-8 text-xs border-amber-500/30 hover:border-amber-400/60 cursor-pointer"
+                        className="h-8 text-xs border-[#DCEBF0] hover:border-[#A9DDE8] cursor-pointer"
                       >
-                        <Camera className="h-3.5 w-3.5 mr-1.5 text-amber-400" />
+                        <Camera className="h-3.5 w-3.5 me-1.5 text-[#079FBE]" />
                         {user?.avatarUrl ? "Change Photo" : "Upload Photo"}
                       </Button>
                       {user?.avatarUrl && (
@@ -689,7 +693,7 @@ function ProfilePage() {
                           variant="ghost"
                           onClick={() => void handleRemoveAvatar()}
                           disabled={avatarBusy}
-                          className="h-8 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
+                          className="h-8 text-xs text-destructive hover:bg-destructive/10 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove Photo
                         </Button>
@@ -708,16 +712,16 @@ function ProfilePage() {
           </div>
 
           {/* Right Side: Profile Completion & Edit Button */}
-          <div className="w-full lg:w-72 space-y-3 shrink-0 rounded-xl border border-amber-500/20 bg-zinc-950/60 p-4">
+          <div className="w-full lg:w-72 space-y-3 shrink-0 rounded-xl border border-[#DCEBF0] bg-[#F5FAFC] p-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-zinc-300">Profile Completion</span>
-              <span className="font-mono font-semibold text-amber-300">
+              <span className="font-medium text-[#17212B]">Profile Completion</span>
+              <span className="font-mono font-semibold text-[#079FBE]">
                 {completion?.percent ?? 0}%
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5F6FA]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
+                className="h-full rounded-full bg-[#079FBE] transition-all duration-500"
                 style={{ width: `${completion?.percent ?? 0}%` }}
               />
             </div>
@@ -729,8 +733,8 @@ function ProfilePage() {
                   : ""}
               </p>
             ) : (
-              <p className="text-[11px] text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Profile is 100% complete
+              <p className="text-[11px] text-[#078AA8] flex items-center gap-1">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#079FBE]" /> Profile is 100% complete
               </p>
             )}
 
@@ -739,9 +743,9 @@ function ProfilePage() {
                 variant={isEditing ? "secondary" : "outline"}
                 size="sm"
                 onClick={() => (isEditing ? setIsEditing(false) : handleOpenEdit())}
-                className="w-full cursor-pointer border-amber-500/35 hover:border-amber-400"
+                className="w-full cursor-pointer border-[#A9DDE8] hover:border-[#079FBE]"
               >
-                <Edit2 className="h-3.5 w-3.5 mr-1.5 text-amber-400" />
+                <Edit2 className="h-3.5 w-3.5 me-1.5 text-[#079FBE]" />
                 {isEditing ? "Close Editor" : "Edit Profile"}
               </Button>
             )}
@@ -837,11 +841,11 @@ function ProfilePage() {
       </GlassCard>
 
       {/* Real Dynamically Calculated Statistics Strip */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-        <GlassCard className="p-4 border-amber-500/15">
+      <div className="grid gap-3 grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-4">
+        <GlassCard className="p-4 border-[#DCEBF0]">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Meetings</span>
-            <Video className="h-4 w-4 text-amber-400" />
+            <Video className="h-4 w-4 text-[#079FBE]" />
           </div>
           <div className="mt-2 font-display text-2xl font-bold">
             {analytics?.totalMeetings ?? 0}
@@ -851,10 +855,10 @@ function ProfilePage() {
           </div>
         </GlassCard>
 
-        <GlassCard className="p-4 border-amber-500/15">
+        <GlassCard className="p-4 border-[#DCEBF0]">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Audio Processed</span>
-            <Clock className="h-4 w-4 text-amber-400" />
+            <Clock className="h-4 w-4 text-[#079FBE]" />
           </div>
           <div className="mt-2 font-display text-2xl font-bold">
             {formatDuration(analytics?.totalAudioDurationSeconds ?? 0)}
@@ -865,10 +869,10 @@ function ProfilePage() {
           </div>
         </GlassCard>
 
-        <GlassCard className="p-4 border-amber-500/15">
+        <GlassCard className="p-4 border-[#DCEBF0]">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>AI Outputs</span>
-            <Sparkles className="h-4 w-4 text-amber-400" />
+            <Sparkles className="h-4 w-4 text-[#079FBE]" />
           </div>
           <div className="mt-2 font-display text-2xl font-bold">
             {analytics?.totalAiOutputs ?? 0}
@@ -878,10 +882,10 @@ function ProfilePage() {
           </div>
         </GlassCard>
 
-        <GlassCard className="p-4 border-amber-500/15">
+        <GlassCard className="p-4 border-[#DCEBF0]">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Tasks & Quizzes</span>
-            <TrendingUp className="h-4 w-4 text-amber-400" />
+            <TrendingUp className="h-4 w-4 text-[#079FBE]" />
           </div>
           <div className="mt-2 font-display text-2xl font-bold">
             {analytics?.tasksCompleted ?? 0}/{analytics?.tasksGenerated ?? 0}
@@ -896,7 +900,7 @@ function ProfilePage() {
 
       {/* Main Profile Tabs */}
       <Tabs defaultValue="recordings" className="space-y-4">
-        <TabsList className="bg-zinc-950/80 border border-amber-500/20 p-1 flex-wrap h-auto">
+        <TabsList className="bg-[#F5FAFC] border border-[#DCEBF0] p-1 flex-wrap h-auto">
           <TabsTrigger value="recordings" className="cursor-pointer gap-1.5">
             <FileAudio className="h-3.5 w-3.5" /> My Recordings ({recordings.length})
           </TabsTrigger>
@@ -921,8 +925,8 @@ function ProfilePage() {
                   Meetings and lectures recorded or uploaded under your account.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-lg border border-border/60 bg-zinc-950/70 p-0.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-[#DCEBF0] bg-[#F5FAFC] p-0.5 text-xs">
                   {(["all", "meeting", "lecture"] as const).map((f) => (
                     <button
                       key={f}
@@ -930,7 +934,7 @@ function ProfilePage() {
                       onClick={() => setRecordingFilter(f)}
                       className={`px-2.5 py-1 rounded-md capitalize transition cursor-pointer ${
                         recordingFilter === f
-                          ? "bg-amber-500/20 text-amber-300 font-medium"
+                          ? "bg-[#E5F6FA] text-[#078AA8] font-semibold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -943,14 +947,14 @@ function ProfilePage() {
                   onClick={() => setRecordingOpen(true)}
                   className="gradient-primary text-primary-foreground cursor-pointer h-8 text-xs"
                 >
-                  <Mic className="h-3.5 w-3.5 mr-1.5" /> Record / Upload
+                  <Mic className="h-3.5 w-3.5 me-1.5" /> Record / Upload
                 </Button>
               </div>
             </div>
 
             {filteredRecordings.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/70 bg-zinc-950/40 p-10 text-center space-y-3">
-                <FileAudio className="h-9 w-9 text-amber-400/60 mx-auto" />
+              <div className="rounded-xl border border-dashed border-[#A9DDE8] bg-[#F5FAFC] p-8 sm:p-10 text-center space-y-3">
+                <FileAudio className="h-9 w-9 text-[#079FBE] mx-auto" />
                 <div>
                   <p className="text-sm font-medium">No recordings yet</p>
                   <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
@@ -962,9 +966,9 @@ function ProfilePage() {
                   size="sm"
                   variant="outline"
                   onClick={() => setRecordingOpen(true)}
-                  className="border-amber-500/40 text-amber-300 hover:bg-amber-500/10 cursor-pointer"
+                  className="border-[#A9DDE8] bg-white text-[#078AA8] hover:bg-[#E5F6FA] cursor-pointer"
                 >
-                  <Mic className="h-3.5 w-3.5 mr-1.5" /> Create Your First Recording
+                  <Mic className="h-3.5 w-3.5 me-1.5" /> Create Your First Recording
                 </Button>
               </div>
             ) : (
@@ -977,7 +981,7 @@ function ProfilePage() {
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#078AA8]">
                             {item.type === "meeting" ? (
                               <Video className="h-3 w-3" />
                             ) : (
@@ -986,14 +990,14 @@ function ProfilePage() {
                             {item.type}
                           </span>
                           {item.courseCode && (
-                            <span className="text-[11px] font-mono text-zinc-400">
+                            <span className="text-[11px] font-mono text-muted-foreground">
                               {item.courseCode}
                             </span>
                           )}
                           <Link
                             to="/transcript"
                             search={{ id: item.id }}
-                            className="font-medium text-sm text-foreground hover:text-amber-300 transition truncate"
+                            className="font-medium text-sm text-foreground hover:text-[#079FBE] transition truncate"
                           >
                             {item.title}
                           </Link>
@@ -1005,14 +1009,16 @@ function ProfilePage() {
                           <span>
                             · Audio:{" "}
                             <b
-                              className={item.audioAvailable ? "text-emerald-400" : "text-zinc-400"}
+                              className={
+                                item.audioAvailable ? "text-[#078AA8]" : "text-muted-foreground"
+                              }
                             >
                               {item.audioAvailable ? "Stored" : "Transcript only"}
                             </b>
                           </span>
                           <span>
                             · Transcript:{" "}
-                            <b className="text-zinc-200">
+                            <b className="text-foreground">
                               {item.segmentsCount > 0
                                 ? `${item.segmentsCount} segments`
                                 : item.transcriptionStatus}
@@ -1024,12 +1030,12 @@ function ProfilePage() {
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <StatusBadge status={item.status} />
                         {item.hasSummary && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#A9DDE8] bg-[#E5F6FA] px-2 py-0.5 text-[11px] text-[#078AA8]">
                             <FileText className="h-3 w-3" /> Summary
                           </span>
                         )}
                         {item.hasQuiz && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[11px] text-purple-300">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#DCEBF0] bg-[#F0FAFC] px-2 py-0.5 text-[11px] text-[#078AA8]">
                             <HelpCircle className="h-3 w-3" /> {item.quizCount} Quiz
                           </span>
                         )}
@@ -1063,12 +1069,12 @@ function ProfilePage() {
                 {(analytics?.mostUsedAiFeatures || []).map((f) => (
                   <div key={f.key} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-zinc-200">{f.feature}</span>
-                      <span className="font-mono font-semibold text-amber-300">{f.count}</span>
+                      <span className="text-foreground">{f.feature}</span>
+                      <span className="font-mono font-semibold text-[#079FBE]">{f.count}</span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-zinc-800/90 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-[#E5F6FA] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all"
+                        className="h-full rounded-full bg-[#079FBE] transition-all"
                         style={{
                           width:
                             f.count > 0
@@ -1099,13 +1105,11 @@ function ProfilePage() {
                       key={d.day}
                       className="flex flex-col items-center gap-1.5 h-full justify-end"
                     >
-                      <span className="text-[11px] font-mono text-amber-300">{d.count}</span>
+                      <span className="text-[11px] font-mono text-[#078AA8]">{d.count}</span>
                       <div className="w-full max-w-[34px] flex-1 flex items-end">
                         <div
                           className={`w-full rounded-t-md transition-all ${
-                            d.count > 0
-                              ? "bg-gradient-to-t from-amber-600/70 to-amber-300"
-                              : "bg-zinc-800/80"
+                            d.count > 0 ? "bg-[#079FBE]" : "bg-[#E5F6FA]"
                           }`}
                           style={{ height: `${pct}%` }}
                         />
@@ -1118,20 +1122,20 @@ function ProfilePage() {
 
               {/* Job Health Summary */}
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border/50 text-center">
-                <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2">
-                  <div className="font-mono text-sm font-bold text-emerald-300">
+                <div className="rounded-lg bg-[#E5F6FA] border border-[#A9DDE8] p-2">
+                  <div className="font-mono text-sm font-bold text-[#078AA8]">
                     {analytics?.completedJobs ?? 0}
                   </div>
                   <div className="text-[10px] text-muted-foreground">Completed Jobs</div>
                 </div>
-                <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-2">
-                  <div className="font-mono text-sm font-bold text-amber-300">
+                <div className="rounded-lg bg-[#F5FAFC] border border-[#DCEBF0] p-2">
+                  <div className="font-mono text-sm font-bold text-[#079FBE]">
                     {analytics?.pendingJobs ?? 0}
                   </div>
                   <div className="text-[10px] text-muted-foreground">Pending Jobs</div>
                 </div>
-                <div className="rounded-lg bg-red-500/10 border border-red-500/20 p-2">
-                  <div className="font-mono text-sm font-bold text-red-300">
+                <div className="rounded-lg bg-destructive/10 border border-destructive/25 p-2">
+                  <div className="font-mono text-sm font-bold text-destructive">
                     {analytics?.failedJobs ?? 0}
                   </div>
                   <div className="text-[10px] text-muted-foreground">Failed Jobs</div>
@@ -1144,7 +1148,7 @@ function ProfilePage() {
           <GlassCard className="p-5 space-y-4">
             <div>
               <h3 className="font-display text-base font-semibold flex items-center gap-2">
-                <Award className="h-4 w-4 text-amber-400" /> Real Activity Milestones
+                <Award className="h-4 w-4 text-[#079FBE]" /> Real Activity Milestones
               </h3>
               <p className="text-xs text-muted-foreground">
                 Unlocked automatically as you record, process audio, complete quizzes, and finish
@@ -1156,15 +1160,13 @@ function ProfilePage() {
                 <div
                   key={m.id}
                   className={`rounded-xl border p-3.5 transition ${
-                    m.unlocked
-                      ? "border-amber-500/40 bg-amber-500/10"
-                      : "border-border/50 bg-zinc-950/50"
+                    m.unlocked ? "border-[#A9DDE8] bg-[#E5F6FA]" : "border-[#DCEBF0] bg-[#F5FAFC]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-foreground">{m.title}</span>
                     {m.unlocked ? (
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded px-1.5 py-0.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-white bg-[#079FBE] rounded px-1.5 py-0.5">
                         Unlocked
                       </span>
                     ) : (
@@ -1192,7 +1194,7 @@ function ProfilePage() {
                     Real attempts recorded on your generated quizzes.
                   </p>
                 </div>
-                <span className="text-xs font-mono text-amber-300">
+                <span className="text-xs font-mono font-semibold text-[#079FBE]">
                   Avg: {analytics?.averageQuizScore ?? 0}%
                 </span>
               </div>
@@ -1212,7 +1214,7 @@ function ProfilePage() {
                           {formatDateTime(a.submittedAt)}
                         </div>
                       </div>
-                      <span className="font-mono text-sm font-bold text-amber-300 shrink-0">
+                      <span className="font-mono text-sm font-bold text-[#079FBE] shrink-0">
                         {a.scorePercent}%
                       </span>
                     </div>
@@ -1221,13 +1223,13 @@ function ProfilePage() {
               )}
 
               <div className="pt-3 border-t border-border/50 grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-lg bg-zinc-950/60 border border-border/50 p-3">
+                <div className="rounded-lg bg-[#F5FAFC] border border-[#DCEBF0] p-3">
                   <div className="text-muted-foreground">Flashcards Mastered</div>
                   <div className="font-display text-lg font-bold mt-0.5">
                     {analytics?.masteredFlashcards ?? 0} / {analytics?.totalFlashcards ?? 0}
                   </div>
                 </div>
-                <div className="rounded-lg bg-zinc-950/60 border border-border/50 p-3">
+                <div className="rounded-lg bg-[#F5FAFC] border border-[#DCEBF0] p-3">
                   <div className="text-muted-foreground">Mind Maps & Q&A</div>
                   <div className="font-display text-lg font-bold mt-0.5">
                     {analytics?.totalMindMaps ?? 0} maps · {analytics?.totalChatMessages ?? 0} Q&A
@@ -1282,7 +1284,7 @@ function ProfilePage() {
             <GlassCard className="p-5 space-y-5">
               <div>
                 <h3 className="font-display text-base font-semibold flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-amber-400" />
+                  <KeyRound className="h-4 w-4 text-[#079FBE]" />
                   {user?.hasPassword ? "Change Password" : "Set Account Password"}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1359,18 +1361,18 @@ function ProfilePage() {
               )}
 
               <div className="pt-4 border-t border-border/50 space-y-2 text-xs">
-                <div className="font-semibold text-zinc-200 flex items-center gap-1.5">
-                  <UserIcon className="h-3.5 w-3.5 text-amber-400" /> Account Summary
+                <div className="font-semibold text-foreground flex items-center gap-1.5">
+                  <UserIcon className="h-3.5 w-3.5 text-[#079FBE]" /> Account Summary
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-muted-foreground">
                   <div>Provider</div>
-                  <div className="text-right text-zinc-200">{providerLabel}</div>
+                  <div className="text-end text-foreground">{providerLabel}</div>
                   <div>Email Verification</div>
-                  <div className="text-right text-zinc-200">
+                  <div className="text-end text-foreground">
                     {user?.emailVerified ? "Verified" : isGuest ? "N/A" : "Standard"}
                   </div>
                   <div>Last Updated</div>
-                  <div className="text-right text-zinc-200">
+                  <div className="text-end text-foreground">
                     {formatDate(user?.updatedAt || user?.createdAt)}
                   </div>
                 </div>
@@ -1382,7 +1384,7 @@ function ProfilePage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-base font-semibold flex items-center gap-2">
-                    <Laptop className="h-4 w-4 text-amber-400" /> Active Sessions
+                    <Laptop className="h-4 w-4 text-[#079FBE]" /> Active Sessions
                   </h3>
                   <p className="text-xs text-muted-foreground">
                     Devices currently signed into your MeetMind AI account.
@@ -1394,7 +1396,7 @@ function ProfilePage() {
                     variant="outline"
                     disabled={revokingOthers}
                     onClick={() => void handleRevokeOtherSessions()}
-                    className="h-8 text-xs border-red-500/30 text-red-300 hover:bg-red-500/10 cursor-pointer"
+                    className="h-8 text-xs border-destructive/35 text-destructive hover:bg-destructive/10 cursor-pointer"
                   >
                     {revokingOthers ? "Signing out..." : "Sign out other devices"}
                   </Button>
@@ -1413,7 +1415,7 @@ function ProfilePage() {
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium truncate">{s.deviceLabel}</span>
                           {s.isCurrent && (
-                            <span className="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            <span className="rounded bg-[#E5F6FA] border border-[#A9DDE8] px-1.5 py-0.5 text-[10px] font-semibold text-[#078AA8]">
                               Current
                             </span>
                           )}
@@ -1429,7 +1431,7 @@ function ProfilePage() {
                           variant="ghost"
                           disabled={revokingId === s.id}
                           onClick={() => void handleRevokeSession(s.id)}
-                          className="h-7 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer shrink-0"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10 cursor-pointer shrink-0"
                         >
                           {revokingId === s.id ? "Revoking..." : "Revoke"}
                         </Button>

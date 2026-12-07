@@ -1,18 +1,20 @@
-export type ThemeId = "black-gold" | "pure-white" | "sky-blue";
+export type ThemeId = "sky-blue" | "pure-white";
 
 /**
  * Accepts current ThemeId values plus legacy persisted values so existing
- * user sessions migrate cleanly without flashing or losing preferences.
+ * user sessions migrate cleanly to the pure white-and-cyan brand without
+ * ever restoring removed dark or gold themes.
  */
-export type ThemeInput = ThemeId | "dark" | "dark-gold" | "light" | "ai-neon" | "system";
+export type ThemeInput =
+  ThemeId | "black-gold" | "dark" | "dark-gold" | "light" | "ai-neon" | "system";
 
-export const THEME_STORAGE_KEY = "meetmind-theme-v2";
+export const THEME_STORAGE_KEY = "meetmind-theme-v3";
 export const DEFAULT_THEME: ThemeId = "sky-blue";
 
 export interface ThemeMeta {
   id: ThemeId;
-  /** Exact user-facing color name (identical across locales for clean branding) */
-  label: "Black & Gold" | "Pure White" | "Sky Blue";
+  /** Exact user-facing color name */
+  label: "White & Cyan" | "Pure White";
   descEn: string;
   descAr: string;
   isDarkSurface: boolean;
@@ -26,9 +28,9 @@ export interface ThemeMeta {
 export const THEME_OPTIONS: readonly ThemeMeta[] = [
   {
     id: "sky-blue",
-    label: "Sky Blue",
-    descEn: "Clean white surfaces with crisp darker sky cyan (#079FBE) accents (Default)",
-    descAr: "أبيض ناصع بلمسات سماوي سيان داكنة واحترافية (#079FBE) (الافتراضي)",
+    label: "White & Cyan",
+    descEn: "Pure white surfaces with crisp primary cyan (#079FBE) accents (Default)",
+    descAr: "أبيض نقي مع لمسات سماوي سيان واضحة (#079FBE) (الافتراضي)",
     isDarkSurface: false,
     metaThemeColor: "#FFFFFF",
     dotColor: "#079FBE",
@@ -38,31 +40,18 @@ export const THEME_OPTIONS: readonly ThemeMeta[] = [
   {
     id: "pure-white",
     label: "Pure White",
-    descEn: "Clean minimal white, black & neutral gray SaaS palette",
-    descAr: "أبيض نقي وأسود ورمادي محايد بتصميم احترافي هادئ",
+    descEn: "Minimal white surfaces with subtle cyan-tinted borders",
+    descAr: "أبيض نقي هادئ بحدود خفيفة وتباين مريح للقراءة",
     isDarkSurface: false,
     metaThemeColor: "#FFFFFF",
     dotColor: "#FFFFFF",
-    dotBorder: "#111111",
-    swatches: ["#FFFFFF", "#F7F8FA", "#111111"],
-  },
-  {
-    id: "black-gold",
-    label: "Black & Gold",
-    descEn: "Matte black surfaces with signature gold highlights",
-    descAr: "أسود مطفي فاخر بلمسات ذهبية مميزة",
-    isDarkSurface: true,
-    metaThemeColor: "#070709",
-    dotColor: "#D4AF37",
-    dotBorder: "#070709",
-    swatches: ["#070709", "#D4AF37", "#F5D77F"],
+    dotBorder: "#079FBE",
+    swatches: ["#FFFFFF", "#F5FAFC", "#078AA8"],
   },
 ] as const;
 
 export function normalizeTheme(value: string | null | undefined): ThemeId {
   if (value === "pure-white" || value === "light") return "pure-white";
-  if (value === "black-gold" || value === "dark" || value === "dark-gold") return "black-gold";
-  if (value === "sky-blue" || value === "ai-neon") return "sky-blue";
   return DEFAULT_THEME;
 }
 

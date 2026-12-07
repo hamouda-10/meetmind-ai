@@ -1004,13 +1004,13 @@ export function UploadRecordingDialog({
 
               {/* Delayed / Provider Processing Notice (Part 13) */}
               {isDelayed && (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-400">
+                <div className="rounded-xl border border-[#A9DDE8] bg-[#E5F6FA] p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#078AA8]">
                     <span className="flex items-center gap-1.5">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#079FBE]" />
                       {isArabic ? "التفريغ الصوتي ما زال مستمراً" : "Transcription delayed"}
                     </span>
-                    <span className="text-[10.5px] font-mono text-amber-300/90">
+                    <span className="text-[10.5px] font-mono text-[#078AA8]">
                       {isArabic
                         ? `آخر تحديث: منذ ${lastUpdatedSecAgo}ث`
                         : `Last update: ${lastUpdatedSecAgo}s ago`}
@@ -1029,7 +1029,7 @@ export function UploadRecordingDialog({
                       variant="outline"
                       onClick={handleRetry}
                       disabled={isRetrying}
-                      className="h-6 px-2.5 text-[11px] border-amber-500/40 text-amber-300 hover:bg-amber-500/15 cursor-pointer gap-1"
+                      className="h-7 px-2.5 text-[11px] border-[#A9DDE8] bg-white text-[#078AA8] hover:bg-[#D7F1F7] cursor-pointer gap-1"
                     >
                       <RotateCw className={`h-3 w-3 ${isRetrying ? "animate-spin" : ""}`} />
                       <span>{isArabic ? "إعادة المحاولة" : "Retry"}</span>
@@ -1254,21 +1254,17 @@ export function UploadRecordingDialog({
                 <div
                   className={`rounded-xl border p-3 space-y-2 ${
                     jobMilestones.transcriptionCompleted
-                      ? "border-emerald-500/40 bg-emerald-500/5"
-                      : "border-amber-500/40 bg-amber-500/5"
+                      ? "border-[#A9DDE8] bg-[#E5F6FA]"
+                      : "border-[#DCEBF0] bg-[#F5FAFC]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                    <span
-                      className={`flex items-center gap-1.5 ${
-                        jobMilestones.transcriptionCompleted ? "text-emerald-400" : "text-amber-400"
-                      }`}
-                    >
+                    <span className="flex items-center gap-1.5 text-[#078AA8]">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           jobMilestones.transcriptionCompleted
-                            ? "bg-emerald-500"
-                            : "bg-amber-400 animate-pulse"
+                            ? "bg-[#079FBE]"
+                            : "bg-[#079FBE] animate-pulse"
                         }`}
                       />
                       {jobMilestones.transcriptionCompleted
@@ -1479,16 +1475,13 @@ export function UploadRecordingDialog({
                   <span className="truncate max-w-[260px]">{completedTranscript.title}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
-                  <Badge
-                    variant="outline"
-                    className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  >
+                  <Badge variant="outline" className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]">
                     {isArabic ? "تفريغ نهائي معتمد" : "Final Verified Transcript"}
                   </Badge>
                   {completedTranscript.asrModel && (
                     <Badge
                       variant="outline"
-                      className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300"
+                      className="border-[#A9DDE8] bg-[#F0FAFC] text-[#079FBE]"
                     >
                       {completedTranscript.asrModel}
                     </Badge>
@@ -1496,15 +1489,12 @@ export function UploadRecordingDialog({
                   {typeof completedTranscript.averageConfidence === "number" && (
                     <Badge
                       variant="outline"
-                      className="border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]"
                     >
                       {Math.round(completedTranscript.averageConfidence * 100)}%
                     </Badge>
                   )}
-                  <Badge
-                    variant="outline"
-                    className="border-amber-500/40 bg-amber-500/10 text-amber-300"
-                  >
+                  <Badge variant="outline" className="border-[#A9DDE8] bg-[#E5F6FA] text-[#078AA8]">
                     {wordCount} {isArabic ? "كلمة" : "words"}
                   </Badge>
                   <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
@@ -1591,29 +1581,29 @@ export function UploadRecordingDialog({
                   variant="outline"
                   size="sm"
                   onClick={handleCopyExtractedText}
-                  className="h-7 gap-1.5 text-xs border-amber-500/40 text-amber-300 hover:bg-amber-500/15 cursor-pointer"
+                  className="h-7 gap-1.5 text-xs border-[#A9DDE8] bg-white text-[#078AA8] hover:bg-[#E5F6FA] cursor-pointer"
                 >
                   {copiedFullText ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-[#079FBE]" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5 text-amber-400" />
+                    <Copy className="h-3.5 w-3.5 text-[#079FBE]" />
                   )}
                   <span>{isArabic ? "نسخ النص بالكامل" : "Copy Full Text"}</span>
                 </Button>
               </div>
 
               {/* Extracted Transcript Reading Box */}
-              <div className="max-h-[290px] overflow-y-auto rounded-xl border border-[#D4AF37]/35 bg-zinc-950/90 p-4 shadow-inner">
+              <div className="max-h-[290px] overflow-y-auto rounded-xl border border-[#DCEBF0] bg-[#F5FAFC] p-4">
                 {transcriptViewMode === "continuous" ? (
                   <div
                     dir={/[\u0600-\u06FF]/.test(completedTranscript.fullText) ? "rtl" : "ltr"}
-                    className="text-sm leading-relaxed text-zinc-100 whitespace-pre-line select-text font-medium"
+                    className="text-sm leading-relaxed text-[#17212B] whitespace-pre-line select-text font-medium"
                   >
                     {completedTranscript.fullText}
                   </div>
                 ) : transcriptViewMode === "raw" ? (
                   <div className="space-y-2">
-                    <div className="text-[11px] font-mono text-cyan-300">
+                    <div className="text-[11px] font-mono text-[#078AA8]">
                       RAW ASR ({completedTranscript.transcriptionProvider || "asr"}
                       {completedTranscript.asrModel ? ` · ${completedTranscript.asrModel}` : ""}
                       {completedTranscript.languageConfig
@@ -1629,7 +1619,7 @@ export function UploadRecordingDialog({
                           ? "rtl"
                           : "ltr"
                       }
-                      className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap select-text"
+                      className="text-sm leading-relaxed text-[#17212B] whitespace-pre-wrap select-text"
                     >
                       {completedTranscript.rawTranscript || completedTranscript.fullText}
                     </div>
@@ -1639,9 +1629,9 @@ export function UploadRecordingDialog({
                     {completedTranscript.segments.map((seg, idx) => (
                       <div
                         key={seg.id || idx}
-                        className="rounded-lg border border-zinc-800/80 bg-zinc-900/70 p-2.5 text-xs"
+                        className="rounded-lg border border-[#DCEBF0] bg-white p-2.5 text-xs"
                       >
-                        <div className="flex items-center justify-between text-[10.5px] font-mono text-amber-400/90 mb-1">
+                        <div className="flex items-center justify-between text-[10.5px] font-mono text-[#078AA8] mb-1">
                           <span className="font-bold">{seg.speaker}</span>
                           <span>
                             {formatTime(seg.startTime)} - {formatTime(seg.endTime)}
@@ -1649,7 +1639,7 @@ export function UploadRecordingDialog({
                         </div>
                         <p
                           dir={/[\u0600-\u06FF]/.test(seg.text) ? "rtl" : "ltr"}
-                          className="text-zinc-100 leading-relaxed"
+                          className="text-[#17212B] leading-relaxed"
                         >
                           {seg.text}
                         </p>
@@ -1680,9 +1670,9 @@ export function UploadRecordingDialog({
                       onOpenChange(false);
                       useUIStore.getState().setAiDockOpen(true);
                     }}
-                    className="gap-1.5 text-xs border-amber-500/40 text-amber-300 hover:bg-amber-500/15 cursor-pointer"
+                    className="gap-1.5 text-xs border-[#A9DDE8] bg-[#F0FAFC] text-[#078AA8] hover:bg-[#E5F6FA] cursor-pointer"
                   >
-                    <MessageSquare className="h-3.5 w-3.5 text-amber-400" />
+                    <MessageSquare className="h-3.5 w-3.5 text-[#079FBE]" />
                     <span>{isArabic ? "اسأل الذكاء الاصطناعي" : "Ask AI Assistant"}</span>
                   </Button>
 
@@ -1944,13 +1934,13 @@ export function UploadRecordingDialog({
                       void executeUpload(dropped, derivedTitle);
                     }
                   }}
-                  className={`relative flex flex-col items-center justify-center p-5 rounded-xl border-2 border-dashed transition-all cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center p-5 rounded-xl border-2 border-dashed transition-colors cursor-pointer ${
                     file
-                      ? "border-emerald-500/60 bg-emerald-500/10 hover:bg-emerald-500/15"
-                      : "border-amber-500/40 bg-zinc-950/70 hover:border-amber-400 hover:bg-zinc-900/80 shadow-inner"
+                      ? "border-[#079FBE] bg-[#E5F6FA] hover:bg-[#D7F1F7]"
+                      : "border-[#A9DDE8] bg-[#F5FAFC] hover:border-[#079FBE] hover:bg-[#E5F6FA]"
                   }`}
                 >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 mb-2">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E5F6FA] border border-[#A9DDE8] text-[#079FBE] mb-2">
                     <Upload className="h-5 w-5" />
                   </div>
 
@@ -1973,14 +1963,14 @@ export function UploadRecordingDialog({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pt-1">
                   <Button
                     type="button"
                     variant={isRecording ? "destructive" : "outline"}
-                    className="flex items-center gap-2 cursor-pointer border-amber-500/30"
+                    className="flex items-center gap-2 cursor-pointer border-[#A9DDE8]"
                     onClick={isRecording ? stopMicrophoneRecording : startMicrophoneRecording}
                   >
-                    <Mic className={`h-4 w-4 text-amber-400 ${micAnim}`} />
+                    <Mic className={`h-4 w-4 text-[#079FBE] ${micAnim}`} />
                     <span>
                       {isRecording
                         ? `${isArabic ? "إيقاف" : "Stop"} (${recordingSeconds}s)`
@@ -1994,9 +1984,9 @@ export function UploadRecordingDialog({
                     type="button"
                     variant="outline"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full flex items-center justify-center gap-2 cursor-pointer border-amber-500/30 text-amber-300 font-semibold"
+                    className="w-full flex items-center justify-center gap-2 cursor-pointer border-[#A9DDE8] bg-[#F0FAFC] text-[#078AA8] hover:bg-[#E5F6FA] font-semibold"
                   >
-                    <Upload className="h-4 w-4 text-amber-400" />
+                    <Upload className="h-4 w-4 text-[#079FBE]" />
                     <span className="truncate">
                       {file
                         ? isArabic
@@ -2063,7 +2053,7 @@ export function UploadRecordingDialog({
 
               <div className="pt-2 flex items-center justify-between gap-2">
                 {!file && !isRecording && (
-                  <span className="text-[11px] text-amber-400/85">
+                  <span className="text-[11px] text-[#078AA8]">
                     {isArabic
                       ? "اختر ملفاً صوتياً/فيديو أو ابدأ التسجيل من الميكروفون"
                       : "Select an audio/video file or record via microphone"}

@@ -6,8 +6,7 @@ export const GlassCard = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        "relative rounded-2xl border border-border/60 bg-card/70 backdrop-blur-xl shadow-elegant",
-        "before:pointer-events-none before:absolute before:inset-0 before:rounded-2xl before:bg-gradient-to-b before:from-foreground/[0.03] before:to-transparent",
+        "relative min-w-0 rounded-2xl border border-border bg-card shadow-elegant",
         className,
       )}
       {...props}

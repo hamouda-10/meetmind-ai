@@ -10,96 +10,94 @@ function readRel(relPath) {
   return fs.readFileSync(path.join(ROOT, relPath), "utf8");
 }
 
-describe("MeetMind AI — 3-Mode Color Theme System Verification", () => {
-  test("defines Sky Blue (White & Darker Cyan default), Pure White, and Black & Gold with exact user-facing labels", () => {
+function collectFrontendFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "server" || entry.name === "node_modules") continue;
+      collectFrontendFiles(full, out);
+    } else if (/\.(ts|tsx|css|svg|html)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+describe("MeetMind AI — Pure White & Cyan Brand System & Zero-Gold Verification", () => {
+  test("enforces White & Cyan as default theme and maps legacy dark/gold preferences safely to White & Cyan", () => {
     const src = readRel("src/lib/theme.ts");
     assert.match(src, /export const DEFAULT_THEME:\s*ThemeId\s*=\s*"sky-blue"/);
-    assert.match(src, /id:\s*"black-gold"/);
-    assert.match(src, /id:\s*"pure-white"/);
     assert.match(src, /id:\s*"sky-blue"/);
-    assert.match(src, /label:\s*"Black & Gold"/);
+    assert.match(src, /id:\s*"pure-white"/);
+    assert.match(src, /label:\s*"White & Cyan"/);
     assert.match(src, /label:\s*"Pure White"/);
-    assert.match(src, /label:\s*"Sky Blue"/);
-    // Must not expose technical or AI-branded theme names to users
-    assert.doesNotMatch(src, /label:\s*"(AI Neon|AI Mode|Dark Mode|Theme 3)"/);
+    assert.doesNotMatch(src, /label:\s*"Black & Gold"/);
+    assert.doesNotMatch(src, /#D4AF37|#F5D77F|#FFD700/i);
     assert.match(src, /export function normalizeTheme/);
   });
 
-  test("defines centralized CSS design tokens for Black & Gold, Pure White, and Sky Blue", () => {
+  test("defines centralized Pure White & Cyan CSS design tokens with zero gold or black-gold blocks", () => {
     const css = readRel("src/styles.css");
-    const requiredTokens = [
-      "--bg-primary:",
-      "--bg-secondary:",
-      "--surface:",
-      "--surface-elevated:",
-      "--text-primary:",
-      "--text-secondary:",
-      "--text-muted:",
-      "--border:",
-      "--primary:",
-      "--primary-hover:",
-      "--accent:",
-      "--success:",
-      "--warning:",
-      "--error:",
-      "--info:",
-      "--shadow:",
-      "--glow:",
-    ];
-    for (const token of requiredTokens) {
-      const matches = css.match(new RegExp(token.replace(/-/g, "\\-"), "g")) || [];
-      assert.ok(
-        matches.length >= 3,
-        `Expected token ${token} in all 3 theme blocks, found ${matches.length}`,
-      );
-    }
-
-    // Theme 1 — Black & Gold (Default)
-    assert.match(css, /html\[data-theme="black-gold"\]/);
-    assert.match(css, /#d4af37/i);
-
-    // Theme 2 — Pure White exact palette
-    assert.match(css, /html\[data-theme="pure-white"\]/);
-    assert.match(css, /--bg-primary:\s*#ffffff/i);
-    assert.match(css, /--bg-secondary:\s*#f7f8fa/i);
-    assert.match(css, /--surface-elevated:\s*#f3f4f6/i);
-    assert.match(css, /--text-primary:\s*#111111/i);
-    assert.match(css, /--text-secondary:\s*#4b5563/i);
-    assert.match(css, /--text-muted:\s*#6b7280/i);
-    assert.match(css, /--border:\s*#e5e7eb/i);
-
-    // Theme 3 — Default White & Darker Sky Cyan exact palette
-    assert.match(css, /html\[data-theme="sky-blue"\]/);
     assert.match(css, /--bg-primary:\s*#ffffff/i);
     assert.match(css, /--bg-secondary:\s*#f5fafc/i);
+    assert.match(css, /--surface:\s*#ffffff/i);
     assert.match(css, /--surface-elevated:\s*#e5f6fa/i);
     assert.match(css, /--selected:\s*#d7f1f7/i);
+    assert.match(css, /--cyan-pale:\s*#f0fafc/i);
     assert.match(css, /--primary:\s*#079fbe/i);
-    assert.match(css, /--primary-hover:\s*#078aa8/i);
+    assert.match(css, /--cyan-deep:\s*#078aa8/i);
+    assert.match(css, /--primary-hover:\s*#067f9b/i);
     assert.match(css, /--text-primary:\s*#17212b/i);
     assert.match(css, /--text-secondary:\s*#667783/i);
     assert.match(css, /--text-muted:\s*#8a9aa5/i);
     assert.match(css, /--border:\s*#dcebf0/i);
+    assert.match(css, /--border-active:\s*#a9dde8/i);
+
+    assert.doesNotMatch(css, /data-theme="black-gold"/);
+    assert.doesNotMatch(css, /#d4af37|#b8952b|#e6c869|#c9a227|#f1c40f|#ffd700|#daa520|#cfb53b/i);
   });
 
-  test("serves synchronous zero-FOUC 3-mode theme init script in SSR HTML", async () => {
+  test("contains ZERO gold, yellow, amber, orange, purple, or pink decorative colors anywhere in frontend code or favicon", () => {
+    const files = [
+      ...collectFrontendFiles(path.join(ROOT, "src")),
+      path.join(ROOT, "public", "favicon.svg"),
+    ];
+    const forbiddenPattern =
+      /#(?:D4AF37|B8952B|E6C869|C9A227|F1C40F|FFD700|DAA520|CFB53B|F5D77F|F59E0B|FBBF24|FEF08A|B8860B|FFE58F|FDE68A|FFF3B0|D97706|B45309)\b|\b(?:amber|yellow|orange|purple|violet|pink)-\d{2,3}\b|rgba\(\s*212\s*,\s*175\s*,\s*55/i;
+
+    const offenders = [];
+    for (const file of files) {
+      const text = fs.readFileSync(file, "utf8");
+      const match = text.match(forbiddenPattern);
+      if (match) {
+        offenders.push(`${path.relative(ROOT, file)} matched "${match[0]}"`);
+      }
+    }
+    assert.deepEqual(
+      offenders,
+      [],
+      `Forbidden gold/off-brand colors found:\n${offenders.join("\n")}`,
+    );
+  });
+
+  test("serves synchronous zero-FOUC White & Cyan theme init script in SSR HTML", async () => {
     const res = await fetch(`${BASE_URL}/login`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /meetmind-theme/);
-    assert.match(html, /black-gold/);
-    assert.match(html, /pure-white/);
+    assert.match(html, /meetmind-theme-v3/);
     assert.match(html, /sky-blue/);
+    assert.match(html, /pure-white/);
     assert.match(html, /dataset\.theme/);
+    assert.match(html, /theme-color" content="#FFFFFF"/i);
   });
 
-  test("exposes accessible Theme Selector (Black & Gold, Pure White, Sky Blue) in Navbar, Settings, and Command Palette", () => {
+  test("exposes accessible Theme Selector (White & Cyan, Pure White) in Navbar, Settings, and Command Palette", () => {
     const switcher = readRel("src/components/topbar/theme-toggle.tsx");
     assert.match(switcher, /role="menu"/);
     assert.match(switcher, /role="menuitemradio"/);
     assert.match(switcher, /aria-checked/);
     assert.match(switcher, /THEME_OPTIONS/);
-    assert.doesNotMatch(switcher, /AI Neon|AI Mode/);
+    assert.doesNotMatch(switcher, /amber-|Black & Gold/);
 
     const settings = readRel("src/views/settings-view.tsx");
     assert.match(settings, /THEME_OPTIONS/);
@@ -107,25 +105,8 @@ describe("MeetMind AI — 3-Mode Color Theme System Verification", () => {
     assert.match(settings, /aria-pressed/);
 
     const cmd = readRel("src/components/command/command-palette.tsx");
-    assert.match(cmd, /Black &amp; Gold/);
+    assert.match(cmd, /White &amp; Cyan/);
     assert.match(cmd, /Pure White/);
-    assert.match(cmd, /Sky Blue/);
-  });
-
-  test("adapts Logo, AmbientBackground, AI Speech Core, 3D Orb, Radar, Studio Hub, and AuthShell to all 3 themes", () => {
-    const files = [
-      "src/components/common/ambient-background.tsx",
-      "src/components/dashboard/central-mic-core.tsx",
-      "src/components/3d/audio-orb-3d.tsx",
-      "src/components/dashboard/ai-radar-3d-card.tsx",
-      "src/components/dashboard/audio-center-card.tsx",
-      "src/components/auth/auth-shell.tsx",
-    ];
-    for (const file of files) {
-      const content = readRel(file);
-      assert.match(content, /resolvedTheme/, `${file} must react to resolvedTheme`);
-      assert.match(content, /sky-blue/, `${file} must handle sky-blue theme`);
-      assert.match(content, /pure-white/, `${file} must handle pure-white theme`);
-    }
+    assert.doesNotMatch(cmd, /Black &amp; Gold|#D4AF37/i);
   });
 });

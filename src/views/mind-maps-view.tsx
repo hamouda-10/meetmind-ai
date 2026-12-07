@@ -38,27 +38,27 @@ function TreeNode({
   return (
     <div className="space-y-2">
       <div
-        className={`flex items-start gap-2.5 p-3 rounded-xl border transition-all ${
+        className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors ${
           depth === 0
-            ? "border-primary/50 bg-primary/10 shadow-glow"
+            ? "border-[#A9DDE8] bg-[#E5F6FA]"
             : depth === 1
-              ? "border-border/80 bg-secondary/50 ml-4 sm:ml-6"
-              : "border-border/50 bg-background/50 ml-8 sm:ml-12"
+              ? "border-[#DCEBF0] bg-[#F5FAFC] ms-4 sm:ms-6"
+              : "border-[#DCEBF0] bg-white ms-8 sm:ms-12"
         }`}
       >
         {hasChildren ? (
           <button
             onClick={() => setExpanded(!isCurrentlyExpanded)}
-            className="p-1 rounded-md hover:bg-accent/40 text-muted-foreground hover:text-foreground shrink-0 mt-0.5 cursor-pointer"
+            className="p-1 rounded-md hover:bg-[#E5F6FA] text-muted-foreground hover:text-foreground shrink-0 mt-0.5 cursor-pointer"
           >
             {isCurrentlyExpanded ? (
               <ChevronDown className="h-4 w-4" />
             ) : (
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" />
             )}
           </button>
         ) : (
-          <div className="h-4 w-4 rounded-full border border-primary/40 bg-primary/20 shrink-0 mt-1 ml-1" />
+          <div className="h-4 w-4 rounded-full border border-[#A9DDE8] bg-[#E5F6FA] shrink-0 mt-1 ms-1" />
         )}
 
         <div className="min-w-0 flex-1">
@@ -79,7 +79,7 @@ function TreeNode({
       </div>
 
       {hasChildren && isCurrentlyExpanded && (
-        <div className="space-y-2 relative before:absolute before:left-3 before:top-0 before:bottom-3 before:w-px before:bg-border/60">
+        <div className="space-y-2 relative before:absolute before:start-3 before:top-0 before:bottom-3 before:w-px before:bg-border">
           {node.children!.map((child) => (
             <TreeNode key={child.id} node={child} depth={depth + 1} forceExpanded={forceExpanded} />
           ))}

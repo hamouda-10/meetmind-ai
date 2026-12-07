@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type NotificationItem } from "@/lib/api-client";
 import { useUIStore } from "@/stores/ui-store";
+import { useTranslation } from "@/lib/i18n";
 import type { LucideIcon } from "lucide-react";
 
 const TYPE_ICONS: Record<string, LucideIcon> = {
@@ -27,6 +28,7 @@ export function NotificationCenter() {
   const setOpen = useUIStore((s) => s.setNotificationsOpen);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { isRtl } = useTranslation();
 
   const { data: notifications = [] } = useQuery<NotificationItem[]>({
     queryKey: ["notifications"],
@@ -52,10 +54,10 @@ export function NotificationCenter() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent
-        side="right"
-        className="w-full max-w-md border-l border-border/60 bg-background/90 p-0 backdrop-blur-xl sm:max-w-md"
+        side={isRtl ? "left" : "right"}
+        className="w-full max-w-[380px] border-border bg-background p-0"
       >
-        <SheetHeader className="border-b border-border/60 px-5 py-4">
+        <SheetHeader className="border-b border-border px-5 py-4 pe-12">
           <div className="flex items-center justify-between gap-3">
             <div>
               <SheetTitle className="font-display text-lg">Notifications</SheetTitle>
@@ -99,10 +101,10 @@ export function NotificationCenter() {
                         navigate({ to: n.targetUrl });
                       }
                     }}
-                    className="group relative w-full overflow-hidden rounded-xl border border-border/60 bg-card/70 p-3.5 text-left shadow-elegant transition hover:border-primary/40 cursor-pointer"
+                    className="group relative w-full overflow-hidden rounded-xl border border-border bg-card p-3.5 text-start shadow-xs transition hover:border-[#A9DDE8] hover:bg-[#F0FAFC] cursor-pointer"
                   >
                     {!n.read && (
-                      <span className="absolute right-3 top-3 h-2 w-2 rounded-full gradient-primary" />
+                      <span className="absolute end-3 top-3 h-2 w-2 rounded-full bg-[#079FBE]" />
                     )}
                     <div className="flex items-start gap-3">
                       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border/60 bg-background/60">

@@ -78,8 +78,8 @@ export function ThemeToggle({ showLabel = false }: { showLabel?: boolean }) {
         title={buttonTitle}
         data-theme-switcher-trigger="true"
         className={cn(
-          "flex h-9 items-center justify-center gap-2 rounded-lg border border-amber-500/25 bg-zinc-950/80 text-amber-400 transition-all hover:border-amber-500/50 hover:bg-zinc-900 hover:text-amber-300 cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          showLabel ? "px-2.5 sm:px-3 text-xs font-semibold" : "w-9 sm:w-auto sm:px-2.5",
+          "flex h-10 sm:h-9 items-center justify-center gap-2 rounded-lg border border-border bg-card text-foreground transition-colors hover:border-[#A9DDE8] hover:bg-[#F0FAFC] hover:text-primary cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          showLabel ? "px-2.5 sm:px-3 text-xs font-semibold" : "w-10 sm:w-auto sm:px-2.5",
         )}
       >
         <ColorSwatchDot dotColor={currentMeta.dotColor} dotBorder={currentMeta.dotBorder} active />

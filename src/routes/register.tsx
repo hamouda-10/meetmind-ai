@@ -226,7 +226,7 @@ function RegisterPage() {
   // Progress percentage
   const strengthPercent = Math.round((passedCount / rules.length) * 100);
   const strengthColor =
-    passedCount <= 2 ? "bg-red-500" : passedCount <= 4 ? "bg-amber-400" : "bg-emerald-400";
+    passedCount <= 2 ? "bg-destructive" : passedCount <= 4 ? "bg-[#078AA8]" : "bg-[#079FBE]";
   const strengthLabel =
     passedCount <= 2
       ? isAr
@@ -250,13 +250,13 @@ function RegisterPage() {
       }
       footer={
         <div className="flex items-center justify-center gap-1.5 text-sm">
-          <span className="text-zinc-400">
+          <span className="text-[#667783]">
             {isAr ? "لديك حساب بالفعل؟" : "Already have an account?"}
           </span>
           <Link
             to={"/login" as never}
             search={{ email: email.trim() || undefined } as never}
-            className="font-bold text-amber-400 transition-colors hover:text-amber-300 underline-offset-4 hover:underline"
+            className="font-bold text-[#079FBE] transition-colors hover:text-[#067F9B] underline-offset-4 hover:underline"
           >
             {isAr ? "تسجيل الدخول" : "Sign in"}
           </Link>
@@ -268,10 +268,10 @@ function RegisterPage() {
         <div
           role="alert"
           aria-live="assertive"
-          className="mb-5 rounded-xl border border-red-500/40 bg-red-950/60 p-3.5 text-xs leading-relaxed text-red-200 animate-in fade-in slide-in-from-top-1 duration-200"
+          className="mb-5 rounded-xl border border-destructive/35 bg-destructive/5 p-3.5 text-xs leading-relaxed text-destructive"
         >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <div className="flex-1">
               <p className="font-medium">{errorMessage}</p>
               {errorMessage.includes("already registered") && (
@@ -279,7 +279,7 @@ function RegisterPage() {
                   <Link
                     to={"/login" as never}
                     search={{ email: email.trim() } as never}
-                    className="inline-flex items-center gap-1 font-bold text-amber-300 hover:text-amber-200 underline"
+                    className="inline-flex items-center gap-1 font-bold text-[#079FBE] hover:text-[#067F9B] underline"
                   >
                     <span>{isAr ? "الانتقال إلى صفحة الدخول" : "Go to Sign in page"}</span>
                     <ArrowRight className="h-3 w-3 rtl:rotate-180" />
@@ -296,9 +296,9 @@ function RegisterPage() {
         <div className="auth-field-group">
           <label
             htmlFor="register-name"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <User className="h-3.5 w-3.5 text-amber-400/80" />
+            <User className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "الاسم الكامل" : "Full name"}</span>
           </label>
           <input
@@ -317,10 +317,10 @@ function RegisterPage() {
             aria-invalid={Boolean(fieldErrors.name)}
             aria-describedby={fieldErrors.name ? "register-name-error" : undefined}
             placeholder={isAr ? "أدخل اسمك الكامل" : "Enter your full name"}
-            className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+            className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
           />
           {fieldErrors.name && (
-            <p id="register-name-error" className="mt-1 text-xs text-red-400">
+            <p id="register-name-error" className="mt-1 text-xs text-destructive">
               {fieldErrors.name}
             </p>
           )}
@@ -330,9 +330,9 @@ function RegisterPage() {
         <div className="auth-field-group">
           <label
             htmlFor="register-email"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <Mail className="h-3.5 w-3.5 text-amber-400/80" />
+            <Mail className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "البريد الإلكتروني" : "Email address"}</span>
           </label>
           <input
@@ -355,10 +355,10 @@ function RegisterPage() {
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
             placeholder="name@company.com"
-            className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+            className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
           />
           {fieldErrors.email && (
-            <p id="register-email-error" className="mt-1 text-xs text-red-400">
+            <p id="register-email-error" className="mt-1 text-xs text-destructive">
               {fieldErrors.email}
             </p>
           )}
@@ -368,9 +368,9 @@ function RegisterPage() {
         <div className="auth-field-group">
           <label
             htmlFor="register-password"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <Lock className="h-3.5 w-3.5 text-amber-400/80" />
+            <Lock className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "كلمة المرور" : "Password"}</span>
           </label>
           <div className="relative">
@@ -390,7 +390,7 @@ function RegisterPage() {
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby="register-password-rules"
               placeholder="••••••••"
-              className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 pe-11 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+              className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 pe-11 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
             />
             <button
               type="button"
@@ -407,7 +407,7 @@ function RegisterPage() {
                     ? "إظهار كلمة المرور"
                     : "Show password"
               }
-              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-zinc-400 transition-colors hover:text-amber-300 focus-visible:outline-none focus-visible:text-amber-300 cursor-pointer"
+              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-[#667783] transition-colors hover:text-[#079FBE] focus-visible:outline-none focus-visible:text-[#079FBE] cursor-pointer"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -417,12 +417,12 @@ function RegisterPage() {
           {password.length > 0 && (
             <div className="mt-2 space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-zinc-400">
+                <span className="text-[#667783]">
                   {isAr ? "قوة كلمة المرور:" : "Password strength:"}
                 </span>
-                <span className="font-semibold text-zinc-200">{strengthLabel}</span>
+                <span className="font-semibold text-[#17212B]">{strengthLabel}</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5F6FA]">
                 <div
                   className={`h-full transition-all duration-300 ${strengthColor}`}
                   style={{ width: `${strengthPercent}%` }}
@@ -434,10 +434,10 @@ function RegisterPage() {
           {/* Password rules checklist */}
           <div
             id="register-password-rules"
-            className="mt-2.5 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3"
+            className="mt-2.5 rounded-xl border border-[#DCEBF0] bg-[#F5FAFC] p-3"
           >
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-300">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#17212B]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#079FBE]" />
               <span>{isAr ? "متطلبات كلمة المرور:" : "Password requirements:"}</span>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
@@ -445,13 +445,13 @@ function RegisterPage() {
                 <li
                   key={rule.key}
                   className={`flex items-center gap-1.5 transition-colors ${
-                    rule.passed ? "text-emerald-400" : "text-zinc-400"
+                    rule.passed ? "text-[#078AA8] font-medium" : "text-[#667783]"
                   }`}
                 >
                   {rule.passed ? (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#079FBE]" />
                   ) : (
-                    <X className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                    <X className="h-3.5 w-3.5 shrink-0 text-[#8A9AA5]" />
                   )}
                   <span>{isAr ? rule.labelAr : rule.labelEn}</span>
                 </li>
@@ -460,7 +460,7 @@ function RegisterPage() {
           </div>
 
           {fieldErrors.password && (
-            <p id="register-password-error" className="mt-1 text-xs text-red-400">
+            <p id="register-password-error" className="mt-1 text-xs text-destructive">
               {fieldErrors.password}
             </p>
           )}
@@ -470,9 +470,9 @@ function RegisterPage() {
         <div className="auth-field-group">
           <label
             htmlFor="register-confirm-password"
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-zinc-200"
+            className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#17212B]"
           >
-            <Lock className="h-3.5 w-3.5 text-amber-400/80" />
+            <Lock className="h-3.5 w-3.5 text-[#079FBE]" />
             <span>{isAr ? "تأكيد كلمة المرور" : "Confirm password"}</span>
           </label>
           <div className="relative">
@@ -493,7 +493,7 @@ function RegisterPage() {
               aria-invalid={Boolean(fieldErrors.confirmPassword)}
               aria-describedby={fieldErrors.confirmPassword ? "register-confirm-error" : undefined}
               placeholder="••••••••"
-              className="auth-input h-11 w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 pe-11 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-60"
+              className="auth-input h-11 w-full rounded-xl border border-[#DCEBF0] bg-white px-3.5 pe-11 text-sm text-[#17212B] placeholder:text-[#8A9AA5] focus:border-[#079FBE] focus:outline-none focus:ring-2 focus:ring-[#079FBE]/20 disabled:opacity-60"
             />
             <button
               type="button"
@@ -510,19 +510,19 @@ function RegisterPage() {
                     ? "إظهار تأكيد كلمة المرور"
                     : "Show confirm password"
               }
-              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-zinc-400 transition-colors hover:text-amber-300 focus-visible:outline-none focus-visible:text-amber-300 cursor-pointer"
+              className="absolute inset-y-0 end-0 flex items-center px-3.5 text-[#667783] transition-colors hover:text-[#079FBE] focus-visible:outline-none focus-visible:text-[#079FBE] cursor-pointer"
             >
               {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {fieldErrors.confirmPassword ? (
-            <p id="register-confirm-error" className="mt-1 text-xs text-red-400">
+            <p id="register-confirm-error" className="mt-1 text-xs text-destructive">
               {fieldErrors.confirmPassword}
             </p>
           ) : confirmPassword.length > 0 && password.length > 0 ? (
             <p
               className={`mt-1 text-[11px] transition-colors ${
-                passwordsMatch ? "text-emerald-400" : "text-amber-300"
+                passwordsMatch ? "text-[#078AA8]" : "text-destructive"
               }`}
             >
               {passwordsMatch
@@ -540,7 +540,7 @@ function RegisterPage() {
         <button
           type="submit"
           disabled={isBusy}
-          className="auth-btn-primary mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-4 text-sm font-bold text-zinc-950 shadow-[0_8px_30px_-8px_rgba(212,175,55,0.55)] transition-all hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
+          className="auth-btn-primary mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#079FBE] px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#067F9B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]/50 disabled:cursor-not-allowed disabled:opacity-65 cursor-pointer"
         >
           {submitting === "register" ? (
             <>
@@ -558,9 +558,9 @@ function RegisterPage() {
         {/* OR Divider */}
         <div className="relative my-4 flex items-center justify-center">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-zinc-800" />
+            <div className="w-full border-t border-[#DCEBF0]" />
           </div>
-          <span className="relative bg-[#0a0a0f] px-3 text-xs uppercase tracking-wider text-zinc-500 font-medium">
+          <span className="relative bg-white px-3 text-xs uppercase tracking-wider text-[#8A9AA5] font-medium">
             {isAr ? "أو" : "or"}
           </span>
         </div>
@@ -570,18 +570,18 @@ function RegisterPage() {
           type="button"
           disabled={isBusy}
           onClick={handleGuestLogin}
-          className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 text-sm font-semibold text-amber-200 transition-all hover:border-amber-400/60 hover:bg-amber-500/10 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:opacity-60 cursor-pointer"
+          className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#A9DDE8] bg-[#F0FAFC] px-4 text-sm font-semibold text-[#078AA8] transition-colors hover:border-[#079FBE] hover:bg-[#E5F6FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#079FBE]/40 disabled:opacity-60 cursor-pointer"
         >
           {submitting === "guest" ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#079FBE]" />
               <span>{isAr ? "جارٍ الدخول كضيف..." : "Entering guest mode..."}</span>
             </>
           ) : (
             <>
-              <Compass className="h-4 w-4 text-amber-400" />
+              <Compass className="h-4 w-4 text-[#079FBE]" />
               <span>{isAr ? "المتابعة كضيف" : "Continue as Guest"}</span>
-              <Sparkles className="h-3.5 w-3.5 text-amber-400/80" />
+              <Sparkles className="h-3.5 w-3.5 text-[#079FBE]" />
             </>
           )}
         </button>

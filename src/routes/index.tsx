@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { motion } from "framer-motion";
 import { Video, GraduationCap, Sparkles, Clock } from "lucide-react";
-
 import { lazy, Suspense } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { WelcomeCard } from "@/components/dashboard/welcome-card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { RecentMeetings } from "@/components/dashboard/recent-meetings";
@@ -13,8 +12,10 @@ import { ActivityWidget } from "@/components/dashboard/activity";
 import { TasksWidget } from "@/components/dashboard/tasks-widget";
 import { NotificationsWidget } from "@/components/dashboard/notifications-widget";
 import { CalendarWidget } from "@/components/dashboard/calendar-widget";
+import { api, DashboardMetrics } from "@/lib/api-client";
+import { useTranslation } from "@/lib/i18n";
 
-// Lazy-load recharts-based components to keep initial bundle ultra-fast
+// Lazy-load recharts-based components to keep initial bundle fast
 const WeeklyAnalytics = lazy(() =>
   import("@/components/dashboard/analytics-charts").then((m) => ({ default: m.WeeklyAnalytics })),
 );
@@ -28,25 +29,14 @@ const LectureAnalytics = lazy(() =>
 function ChartSkeleton({ height = "h-56" }: { height?: string }) {
   return (
     <div
-      className={`w-full ${height} animate-pulse rounded-2xl border border-border/60 bg-card/60 p-5`}
+      className={`w-full ${height} animate-pulse rounded-2xl border border-border bg-card p-5`}
     />
   );
 }
 
-import { useQuery } from "@tanstack/react-query";
-import { api, DashboardMetrics } from "@/lib/api-client";
-import { useTranslation } from "@/lib/i18n";
-
 export const Route = createFileRoute("/")({
   component: DashboardPage,
 });
-
-const EASE = [0.22, 1, 0.36, 1] as const;
-const fade = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.35, ease: EASE },
-};
 
 function DashboardPage() {
   const { t } = useTranslation();
@@ -62,16 +52,10 @@ function DashboardPage() {
   const totalAudioHours = metrics?.totalAudioHours ?? 0;
 
   return (
-    <div className="space-y-6">
-      <motion.div {...fade}>
-        <WelcomeCard />
-      </motion.div>
+    <div className="space-y-5 sm:space-y-6">
+      <WelcomeCard />
 
-      <motion.div
-        {...fade}
-        transition={{ ...fade.transition, delay: 0.05 }}
-        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
-      >
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard
           label={t("meetingsThisWeek")}
           value={String(totalMeetings)}
@@ -91,69 +75,63 @@ function DashboardPage() {
           value={String(totalActions)}
           delta={{ value: totalActions > 0 ? `+${totalActions}` : "0", direction: "up" }}
           icon={Sparkles}
-          tone="pink"
+          tone="deep"
         />
         <StatCard
           label={t("hoursSaved")}
           value={`${totalAudioHours}h`}
           delta={{ value: totalAudioHours > 0 ? `+${totalAudioHours}h` : "0h", direction: "up" }}
           icon={Clock}
-          tone="amber"
+          tone="soft"
         />
-      </motion.div>
+      </div>
 
-      <motion.div
-        {...fade}
-        transition={{ ...fade.transition, delay: 0.1 }}
-        className="grid gap-4 lg:grid-cols-3"
-      >
-        <div className="lg:col-span-2 space-y-4">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <RecentMeetings />
           <RecentLectures />
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <AIInsights />
           <NotificationsWidget />
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        {...fade}
-        transition={{ ...fade.transition, delay: 0.15 }}
-        className="grid gap-4 lg:grid-cols-3"
-      >
-        <div className="lg:col-span-2">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <Suspense fallback={<ChartSkeleton height="h-64" />}>
             <WeeklyAnalytics />
           </Suspense>
         </div>
-        <TasksWidget />
-      </motion.div>
+        <div className="min-w-0">
+          <TasksWidget />
+        </div>
+      </div>
 
-      <motion.div
-        {...fade}
-        transition={{ ...fade.transition, delay: 0.2 }}
-        className="grid gap-4 lg:grid-cols-3"
-      >
-        <Suspense fallback={<ChartSkeleton height="h-56" />}>
-          <MeetingAnalytics />
-        </Suspense>
-        <Suspense fallback={<ChartSkeleton height="h-56" />}>
-          <LectureAnalytics />
-        </Suspense>
-        <ActivityWidget />
-      </motion.div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="min-w-0">
+          <Suspense fallback={<ChartSkeleton height="h-56" />}>
+            <MeetingAnalytics />
+          </Suspense>
+        </div>
+        <div className="min-w-0">
+          <Suspense fallback={<ChartSkeleton height="h-56" />}>
+            <LectureAnalytics />
+          </Suspense>
+        </div>
+        <div className="min-w-0 md:col-span-2 lg:col-span-1">
+          <ActivityWidget />
+        </div>
+      </div>
 
-      <motion.div
-        {...fade}
-        transition={{ ...fade.transition, delay: 0.25 }}
-        className="grid gap-4 lg:grid-cols-3"
-      >
-        <div className="lg:col-span-2">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <CalendarWidget />
         </div>
-        <UpcomingList />
-      </motion.div>
+        <div className="min-w-0">
+          <UpcomingList />
+        </div>
+      </div>
     </div>
   );
 }
